@@ -3,11 +3,13 @@
 Công cụ luyện đọc tiếng Anh chuẩn phát âm — mở trực tiếp bằng trình duyệt,
 không cần cài đặt hay chạy server.
 
+Demo trực tiếp: https://speakly-app.github.io/
+
 ## Chạy thử
 
-Chỉ cần mở file `english-reading-trainer.html` bằng trình duyệt (Chrome/Edge
-khuyến nghị, vì dùng Web Speech API để đọc văn bản). Có thể mở trực tiếp qua
-`file://` (double‑click) hoặc bật GitHub Pages cho repo này.
+Chỉ cần mở file `index.html` bằng trình duyệt (Chrome/Edge khuyến nghị, vì
+dùng Web Speech API để đọc văn bản). Có thể mở trực tiếp qua `file://`
+(double‑click) hoặc truy cập bản đã deploy ở GitHub Pages phía trên.
 
 ## Tính năng chính
 
@@ -30,16 +32,20 @@ khuyến nghị, vì dùng Web Speech API để đọc văn bản). Có thể m�
 ## Cấu trúc file
 
 ```
-english-reading-trainer.html   # toàn bộ app (HTML + CSS + JS trong 1 file)
-ipa-data.js                    # từ điển IPA offline (~125,000 từ, nguồn CMU
-                                # Pronouncing Dictionary — public domain)
-vi-data.js                     # từ điển Anh-Việt offline (~23,000 từ, nguồn
-                                # @langle/en-vi, CC BY-SA 4.0)
+index.html     # toàn bộ app (HTML + CSS + JS trong 1 file) — tên index.html
+               # BẮT BUỘC để GitHub Pages tự serve ở domain gốc, không bị
+               # Jekyll thay bằng trang mặc định dựng từ README.
+ipa-data.js    # từ điển IPA offline (~125,000 từ, nguồn CMU Pronouncing
+               # Dictionary — public domain)
+vi-data.js     # từ điển Anh-Việt offline (~23,000 từ, nguồn @langle/en-vi,
+               # CC BY-SA 4.0)
+.nojekyll      # tắt hẳn Jekyll build của GitHub Pages — phục vụ nguyên file
+               # tĩnh, tránh GitHub tự xử lý/ghi đè nội dung.
 ```
 
-Cả 3 file phải nằm CÙNG 1 thư mục — `english-reading-trainer.html` nạp 2 file
-dữ liệu qua `<script src="...">` (không phải `fetch()`), nên vẫn chạy được
-khi mở trực tiếp bằng `file://`, không cần server, không bị chặn bởi CORS.
+Cả 3 file HTML/JS phải nằm CÙNG 1 thư mục — `index.html` nạp 2 file dữ liệu
+qua `<script src="...">` (không phải `fetch()`), nên vẫn chạy được khi mở
+trực tiếp bằng `file://`, không cần server, không bị chặn bởi CORS.
 
 ## Công nghệ
 
