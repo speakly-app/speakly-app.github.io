@@ -3179,17 +3179,32 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   // 15. Gắn sự kiện
   // ----------------------------------------------------------------------
   processBtn.addEventListener("click", processText);
-  // Chọn 1 trong 8 bài mẫu (chia theo cấu trúc bài viết gốc) -> nạp ngay
-  // vào ô nhập, rồi tự đặt lại dropdown về trạng thái "Bài mẫu..." để lần
-  // sau vẫn chọn lại được cùng 1 số mà vẫn kích hoạt sự kiện "change".
+  // Chọn 1 trong 8 bài mẫu (chia theo cấu trúc bài viết gốc) -> CHÈN THÊM
+  // vào ô nhập (không xoá nội dung đang có) rồi tự đặt lại dropdown về
+  // trạng thái "Bài mẫu..." để lần sau vẫn chọn lại được cùng 1 số mà vẫn
+  // kích hoạt sự kiện "change". CHÈN THÊM (không phải THAY HẾT như trước)
+  // để: 1) chọn được NHIỀU HƠN 1 bài mẫu (chọn lần lượt nhiều lần, mỗi lần
+  // lại nối thêm 1 bài); 2) không xoá mất các câu đã chọn từ popup "Chọn
+  // câu" trước đó — lỗi thực tế đã gặp: chọn câu xong, lỡ chọn thêm 1 bài
+  // mẫu ở dropdown này là mất hết câu vừa chọn vì bị ghi đè toàn bộ ô nhập.
   sampleSelectEl.addEventListener("change", () => {
     const idx = parseInt(sampleSelectEl.value, 10);
     if (!isNaN(idx) && SAMPLE_TEXTS[idx - 1]) {
-      inputText.value = SAMPLE_TEXTS[idx - 1];
+      appendToInputText(SAMPLE_TEXTS[idx - 1]);
       saveState();
     }
     sampleSelectEl.value = "";
   });
+
+  // Nối thêm 1 khối văn bản vào CUỐI ô nhập hiện có, cách bằng 1 dòng
+  // trống (coi là đoạn mới) — dùng CHUNG cho cả dropdown "Bài mẫu..." và
+  // popup "Chọn câu", đảm bảo 2 chỗ này luôn cộng dồn nhất quán, không bao
+  // giờ ghi đè làm mất nội dung đã có từ chỗ kia.
+  function appendToInputText(block) {
+    inputText.value = inputText.value.trim().length > 0
+      ? inputText.value.replace(/\s+$/, "") + "\n\n" + block
+      : block;
+  }
 
   // ------------------------------------------------------------------
   // "CHỌN CÂU" — khác dropdown "Bài mẫu..." (nạp NGUYÊN 1 bài, thay hết ô
@@ -3301,10 +3316,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     // Mỗi câu chọn thành 1 "đoạn" riêng (ngăn dòng trống) — các câu có thể
     // đến từ bài khác hẳn nhau, tách đoạn để có khoảng nghỉ rõ ràng khi đọc,
     // không bị dính liền thành 1 đoạn văn không liên quan.
-    const block = sentences.join("\n\n");
-    inputText.value = inputText.value.trim().length > 0
-      ? inputText.value.replace(/\s+$/, "") + "\n\n" + block
-      : block;
+    appendToInputText(sentences.join("\n\n"));
     saveState();
     samplePickerSelections.clear();
     closeSamplePicker();
