@@ -2016,16 +2016,29 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     if (el) el.style.height = Math.max(0, Math.round(px)) + "px";
   }
 
-  // Cuộn khung #focusContentArea (chế độ Tập trung) để câu đang đọc nằm
-  // ĐÚNG GIỮA — tự tính scrollTop thủ công bằng getBoundingClientRect thay
-  // vì chỉ dựa vào el.scrollIntoView({block:"center"}), vì trên 1 số trình
-  // duyệt mobile (đặc biệt Safari iOS bản cũ hơn 15.4) tuỳ chọn
-  // behavior:"smooth" của scrollIntoView KHÔNG được hỗ trợ và có thể bị bỏ
-  // qua hoàn toàn thay vì chỉ mất hiệu ứng mượt — khiến màn hình ĐỨNG YÊN,
-  // không cuộn gì cả (lỗi thực tế: không tự cuộn vào giữa trên mobile).
-  // Cách này tính trực tiếp scrollTop cần có rồi gán — ĐẢM BẢO luôn cuộn
-  // đúng vị trí dù trình duyệt có hỗ trợ cuộn mượt hay không.
-  function scrollContainerToCenter(container, blockEl) {
+  // ------------------------------------------------------------------
+  // CUỘN "ĐUỔI THEO" LIÊN TỤC bằng requestAnimationFrame — thay cho cách
+  // cũ gọi container.scrollTo({behavior:"smooth"}) RỜI RẠC mỗi khi có 1
+  // câu mới hoặc 1 lần canh lại định kỳ. Cách cũ gây GIẬT/KHỰNG vì:
+  //  - Mỗi lần gọi lại là 1 animation "smooth" MỚI của trình duyệt, nếu
+  //    gọi lại khi animation trước CHƯA xong (sentence đổi nhanh, hoặc
+  //    setInterval canh lại) thì bị đổi hướng/giảm tốc ĐỘT NGỘT giữa
+  //    chừng — đúng cảm giác "khựng" người dùng mô tả.
+  //  - Thời gian/đường cong "smooth" do TRÌNH DUYỆT tự quyết định, không
+  //    đồng nhất giữa các thiết bị/trình duyệt mobile.
+  // Cách mới: 1 vòng lặp rAF (~60 lần/giây) chạy SUỐT lúc đang đọc, mỗi
+  // khung hình tự tính lại đích đến HIỆN TẠI rồi chỉ nhích 1 PHẦN NHỎ
+  // (easing) về phía đích — giống kiểu camera "đuổi theo" mượt trong game.
+  // Vì tự đặt scrollTop trực tiếp mỗi khung hình (không dùng behavior:
+  // smooth của trình duyệt), KHÔNG có animation nào của trình duyệt để bị
+  // ngắt/đổi hướng — đích có đổi (câu mới, viewport đổi...) cũng chỉ làm
+  // hướng "đuổi theo" đổi mượt theo, không giật.
+  // ------------------------------------------------------------------
+  const READER_FOLLOW_EASE = 0.16; // mỗi khung hình đi 16% quãng đường còn lại — vừa mượt vừa không bị trễ cảm giác
+  let readerFollowRafId = null;
+  let currentReadingBlockEl = null;
+
+  function readerFollowTickContainer(container, blockEl) {
     setReaderBottomSpacer(container.clientHeight / 2);
     const containerRect = container.getBoundingClientRect();
     const blockRect = blockEl.getBoundingClientRect();
@@ -2033,31 +2046,12 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     const targetScrollTop = blockCenterInContainer - containerRect.height / 2;
     const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
     const clamped = Math.max(0, Math.min(targetScrollTop, maxScroll));
-    // Bỏ qua nếu lệch RẤT ÍT so với vị trí hiện tại — nếu không, lần canh
-    // lại định kỳ (setInterval mỗi 400ms, xem recenterCurrentReadingBlock)
-    // sẽ liên tục NGẮT NGANG animation "smooth" đang chạy để khởi động lại
-    // 1 animation mới mỗi lần, gây cảm giác CUỘN GIẬT/KHÔNG MƯỢT dù đích
-    // đến gần như không đổi. Chỉ thực sự cuộn khi lệch đáng kể (>16px).
-    if (Math.abs(clamped - container.scrollTop) < 16) return;
-    const supportsSmoothScrollTo = typeof container.scrollTo === "function" && "scrollBehavior" in document.documentElement.style;
-    if (supportsSmoothScrollTo) {
-      try {
-        container.scrollTo({ top: clamped, behavior: "smooth" });
-        return;
-      } catch (e) { /* rơi xuống fallback nhảy ngay bên dưới */ }
-    }
-    container.scrollTop = clamped; // fallback: nhảy NGAY (không mượt) nhưng LUÔN vào đúng giữa
+    const diff = clamped - container.scrollTop;
+    if (Math.abs(diff) < 0.5) return; // đã sát đích, khỏi chỉnh nữa (tránh rung vô hạn do số lẻ)
+    container.scrollTop += diff * READER_FOLLOW_EASE;
   }
 
-  // Cuộn CẢ TRANG (window) để câu đang đọc nằm giữa khoảng TRỐNG THỰC SỰ
-  // nhìn thấy được — trên mobile (<640px) khi KHÔNG ở chế độ tập trung,
-  // #resultsToolbar bị cố định CHE MẤT mép dưới màn hình (position:fixed,
-  // xem CSS "@media (max-width:639px) #resultsToolbar"), và header cũng
-  // sticky che mép trên — nên "giữa màn hình" thật ra phải là giữa khoảng
-  // trống CÒN LẠI sau khi trừ đi 2 phần bị che đó, không phải giữa toàn bộ
-  // viewport. Lỗi thực tế đã gặp: câu đang đọc trôi xuống bị thanh công cụ
-  // che mất chữ, không đọc được — đây là cách tính đúng để tránh lặp lại.
-  function scrollWindowToCenter(blockEl) {
+  function readerFollowTickWindow(blockEl) {
     setReaderBottomSpacer(window.innerHeight / 2);
     const headerEl = document.getElementById("headerBar");
     const toolbarEl = document.getElementById("resultsToolbar");
@@ -2079,80 +2073,43 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     const targetScrollY = blockCenterDoc - visibleCenter;
     const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
     const clamped = Math.max(0, Math.min(targetScrollY, maxScroll));
-    // Giống scrollContainerToCenter — bỏ qua lệch nhỏ để tránh liên tục
-    // ngắt animation "smooth" mỗi lần setInterval canh lại, gây giật.
-    if (Math.abs(clamped - window.scrollY) < 16) return;
-    const supportsSmoothScrollTo = "scrollBehavior" in document.documentElement.style;
-    if (supportsSmoothScrollTo) {
-      try {
-        window.scrollTo({ top: clamped, behavior: "smooth" });
-        return;
-      } catch (e) { /* rơi xuống fallback nhảy ngay bên dưới */ }
-    }
-    window.scrollTo(0, clamped); // fallback: nhảy NGAY nhưng LUÔN đúng vị trí
+    const diff = clamped - window.scrollY;
+    if (Math.abs(diff) < 0.5) return;
+    window.scrollTo(0, window.scrollY + diff * READER_FOLLOW_EASE);
   }
 
-  // Hàm điều phối chung — tự chọn ĐÚNG kiểu cuộn theo đang ở đâu:
-  // 1) Focus mode (toàn màn hình)  -> cuộn trong #focusContentArea.
-  // 2) Mobile bình thường (<640px, không focus mode) -> cuộn CẢ TRANG, có
-  //    trừ phần bị toolbar/header che (xem scrollWindowToCenter).
-  // 3) Desktop bình thường -> KHÔNG cuộn ở đây, để scroll "nearest" theo
-  //    từng từ (highlightSingleWord) xử lý như trước, vì không bị thanh
-  //    công cụ che và cuộn cả trang liên tục lúc này dễ gây rối mắt hơn.
-  function scrollSentenceToCenter(blockEl) {
-    if (!blockEl) return;
-    if (document.body.classList.contains("focus-active")) {
-      const container = document.getElementById("focusContentArea");
-      if (container) scrollContainerToCenter(container, blockEl);
-      return;
-    }
-    if (window.innerWidth <= 639) {
-      scrollWindowToCenter(blockEl);
-    }
-  }
-
-  // Theo dõi CÂU đang đọc hiện tại để tự canh lại giữa khi kích thước
-  // khung nhìn thay đổi GIỮA LÚC đang đọc — trên mobile, thanh địa chỉ/
-  // toolbar của trình duyệt (Safari/Chrome) thường TỰ ẨN/HIỆN khi người
-  // dùng cuộn trang, khiến window.innerHeight (hoặc chiều cao thật của
-  // overlay toàn màn hình) đổi NGAY SAU lần canh giữa đầu tiên — kết quả
-  // là câu chữ vừa canh giữa xong lại bị lệch, có thể bị trôi xuống dưới
-  // thanh công cụ/khung bị che (lỗi thực tế: "chạy bị che chữ" trên mobile,
-  // kể cả trong chế độ Tập trung). Lắng nghe resize của window VÀ
-  // visualViewport (chuẩn mới, báo đúng vùng nhìn thấy thật trên mobile)
-  // để tự canh lại NGAY khi kích thước khung nhìn vừa ổn định.
-  let currentReadingBlockEl = null;
-  function recenterCurrentReadingBlock() {
+  function readerFollowTick() {
+    readerFollowRafId = null;
     if (document.body.classList.contains("is-reading") && currentReadingBlockEl) {
-      scrollSentenceToCenter(currentReadingBlockEl);
+      const blockEl = currentReadingBlockEl;
+      if (document.body.classList.contains("focus-active")) {
+        const container = document.getElementById("focusContentArea");
+        if (container) readerFollowTickContainer(container, blockEl);
+        readerFollowRafId = requestAnimationFrame(readerFollowTick);
+      } else if (window.innerWidth <= 639) {
+        readerFollowTickWindow(blockEl);
+        readerFollowRafId = requestAnimationFrame(readerFollowTick);
+      }
+      // Desktop bình thường: không tự cuộn ở đây (giữ nguyên "nearest"
+      // theo từng từ như trước) — không cần vòng lặp này, dừng hẳn.
+    }
+    // Không còn đọc / không còn câu nào active -> vòng lặp tự dừng, không
+    // lên lịch requestAnimationFrame tiếp theo (tránh chạy vô ích khi rảnh).
+  }
+
+  function ensureReaderFollowLoop() {
+    if (readerFollowRafId == null) {
+      readerFollowRafId = requestAnimationFrame(readerFollowTick);
     }
   }
-  window.addEventListener("resize", recenterCurrentReadingBlock);
-  if (window.visualViewport) {
-    window.visualViewport.addEventListener("resize", recenterCurrentReadingBlock);
+
+  function stopReaderFollowLoop() {
+    if (readerFollowRafId != null) {
+      cancelAnimationFrame(readerFollowRafId);
+      readerFollowRafId = null;
+    }
+    currentReadingBlockEl = null;
   }
-
-  // DỰ PHÒNG MẠNH HƠN cho mobile thật (không giả lập được đầy đủ mọi hành
-  // vi của Safari iOS/Chrome Android lúc test) — thay vì chỉ dựa vào các
-  // sự kiện "resize" (có thể KHÔNG bắn ra, hoặc bắn trễ, tuỳ engine/thiết
-  // bị thật), tự ĐỊNH KỲ canh lại giữa trong SUỐT lúc câu đang được đọc.
-  // Cách này không cần biết CHÍNH XÁC lý do gì làm khung nhìn đổi (thanh
-  // địa chỉ tự ẩn/hiện, chuyển fullscreen thật xong mới đổi kích thước,
-  // bàn phím ảo, v.v.) — chỉ cần liên tục tự sửa lại đúng vị trí là chắc
-  // chắn khắc phục được, kể cả khi nguyên nhân cụ thể trên máy người dùng
-  // khác với những gì mô phỏng được ở đây.
-  setInterval(recenterCurrentReadingBlock, 600);
-
-  // Theo dõi riêng sự kiện CHUYỂN SANG/RA fullscreen thật (requestFullscreen
-  // trong enterFocusMode) — lúc này trình duyệt ẨN/HIỆN thanh địa chỉ gây
-  // một bước NHẢY kích thước khung nhìn ngay sau khi vào focus mode, có
-  // thể làm câu đang đọc (nếu vừa canh giữa đúng lúc TRƯỚC khi nhảy) bị
-  // lệch lại ngay sau đó. Đợi 1 khoảng ngắn cho hiệu ứng chuyển đổi hoàn
-  // tất rồi canh lại cho chắc.
-  document.addEventListener("fullscreenchange", () => {
-    setTimeout(recenterCurrentReadingBlock, 150);
-    setTimeout(recenterCurrentReadingBlock, 500);
-  });
 
   function speakItem(item) {
     return new Promise((resolve) => {
@@ -2179,19 +2136,14 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
         //  - Mobile bình thường (không focus mode): #resultsToolbar bị cố
         //    định che mất mép dưới màn hình -> cũng PHẢI tự cuộn cả trang để
         //    câu đang đọc không bị trôi xuống khuất sau thanh công cụ (lỗi
-        //    thực tế đã gặp: chữ bị che khi đọc trên mobile, xem
-        //    scrollSentenceToCenter() để biết chi tiết từng trường hợp).
+        //    thực tế đã gặp: chữ bị che khi đọc trên mobile).
         //  - Desktop bình thường: không cuộn ở đây (để "nearest" theo từng
         //    từ xử lý như trước).
-        // Dùng requestAnimationFrame (2 lần) để đợi layout ổn định (margin
-        // của .active-playing vừa đổi có transition riêng) trước khi tính
-        // vị trí cuộn — tính ngay lúc vừa thêm class dễ bị lệch 1 chút vì
-        // layout chưa kịp cập nhật xong.
-        const blockEl = item.sentenceBlockEl;
-        currentReadingBlockEl = blockEl;
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-          scrollSentenceToCenter(blockEl);
-        }));
+        // Chỉ cần đặt currentReadingBlockEl rồi bật vòng lặp "đuổi theo"
+        // (readerFollowTick, xem định nghĩa phía trên) — vòng lặp đó tự lo
+        // phần cuộn mượt mỗi khung hình, không cần tính/cuộn 1 lần ở đây.
+        currentReadingBlockEl = item.sentenceBlockEl;
+        ensureReaderFollowLoop();
       }
       setSentencePlayButtonState(item, true);
 
@@ -3104,6 +3056,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     playAllBtn.disabled = false;
     setRepeatAllState(false);
     currentReadingBlockEl = null;
+    stopReaderFollowLoop(); // dừng hẳn vòng lặp cuộn-đuổi-theo (tự đặt currentReadingBlockEl = null)
     setReaderBottomSpacer(0); // dừng đọc -> không cần khoảng đệm cuộn-tới-giữa nữa
     currentItems.forEach(item => {
       if (item.sentenceBlockEl) item.sentenceBlockEl.classList.remove("active-playing");
