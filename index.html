@@ -1992,9 +1992,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   // không cuộn gì cả (lỗi thực tế: không tự cuộn vào giữa trên mobile).
   // Cách này tính trực tiếp scrollTop cần có rồi gán — ĐẢM BẢO luôn cuộn
   // đúng vị trí dù trình duyệt có hỗ trợ cuộn mượt hay không.
-  function scrollSentenceToCenter(blockEl) {
-    const container = document.getElementById("focusContentArea");
-    if (!container || !blockEl) return;
+  function scrollContainerToCenter(container, blockEl) {
     const containerRect = container.getBoundingClientRect();
     const blockRect = blockEl.getBoundingClientRect();
     const blockCenterInContainer = (blockRect.top - containerRect.top) + blockRect.height / 2 + container.scrollTop;
@@ -2010,6 +2008,65 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     }
     container.scrollTop = clamped; // fallback: nhảy NGAY (không mượt) nhưng LUÔN vào đúng giữa
   }
+
+  // Cuộn CẢ TRANG (window) để câu đang đọc nằm giữa khoảng TRỐNG THỰC SỰ
+  // nhìn thấy được — trên mobile (<640px) khi KHÔNG ở chế độ tập trung,
+  // #resultsToolbar bị cố định CHE MẤT mép dưới màn hình (position:fixed,
+  // xem CSS "@media (max-width:639px) #resultsToolbar"), và header cũng
+  // sticky che mép trên — nên "giữa màn hình" thật ra phải là giữa khoảng
+  // trống CÒN LẠI sau khi trừ đi 2 phần bị che đó, không phải giữa toàn bộ
+  // viewport. Lỗi thực tế đã gặp: câu đang đọc trôi xuống bị thanh công cụ
+  // che mất chữ, không đọc được — đây là cách tính đúng để tránh lặp lại.
+  function scrollWindowToCenter(blockEl) {
+    const headerEl = document.getElementById("headerBar");
+    const toolbarEl = document.getElementById("resultsToolbar");
+    const headerH = headerEl ? headerEl.getBoundingClientRect().height : 0;
+    // Chỉ trừ chiều cao toolbar khi nó ĐANG thực sự fixed ở đáy (mobile,
+    // không ở focus mode) — kiểm tra qua computed style cho chắc, tránh
+    // trừ nhầm lúc toolbar đang nằm trong luồng trang bình thường (desktop).
+    let toolbarH = 0;
+    if (toolbarEl) {
+      const cs = getComputedStyle(toolbarEl);
+      if (cs.position === "fixed") toolbarH = toolbarEl.getBoundingClientRect().height;
+    }
+    const visibleTop = headerH;
+    const visibleBottom = window.innerHeight - toolbarH;
+    const visibleCenter = visibleTop + Math.max(0, visibleBottom - visibleTop) / 2;
+
+    const blockRect = blockEl.getBoundingClientRect();
+    const blockCenterDoc = blockRect.top + blockRect.height / 2 + window.scrollY;
+    const targetScrollY = blockCenterDoc - visibleCenter;
+    const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    const clamped = Math.max(0, Math.min(targetScrollY, maxScroll));
+    const supportsSmoothScrollTo = "scrollBehavior" in document.documentElement.style;
+    if (supportsSmoothScrollTo) {
+      try {
+        window.scrollTo({ top: clamped, behavior: "smooth" });
+        return;
+      } catch (e) { /* rơi xuống fallback nhảy ngay bên dưới */ }
+    }
+    window.scrollTo(0, clamped); // fallback: nhảy NGAY nhưng LUÔN đúng vị trí
+  }
+
+  // Hàm điều phối chung — tự chọn ĐÚNG kiểu cuộn theo đang ở đâu:
+  // 1) Focus mode (toàn màn hình)  -> cuộn trong #focusContentArea.
+  // 2) Mobile bình thường (<640px, không focus mode) -> cuộn CẢ TRANG, có
+  //    trừ phần bị toolbar/header che (xem scrollWindowToCenter).
+  // 3) Desktop bình thường -> KHÔNG cuộn ở đây, để scroll "nearest" theo
+  //    từng từ (highlightSingleWord) xử lý như trước, vì không bị thanh
+  //    công cụ che và cuộn cả trang liên tục lúc này dễ gây rối mắt hơn.
+  function scrollSentenceToCenter(blockEl) {
+    if (!blockEl) return;
+    if (document.body.classList.contains("focus-active")) {
+      const container = document.getElementById("focusContentArea");
+      if (container) scrollContainerToCenter(container, blockEl);
+      return;
+    }
+    if (window.innerWidth <= 639) {
+      scrollWindowToCenter(blockEl);
+    }
+  }
+
 
   function speakItem(item) {
     return new Promise((resolve) => {
@@ -2030,23 +2087,24 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
 
       if (item.sentenceBlockEl) {
         item.sentenceBlockEl.classList.add("active-playing");
-        // Ở chế độ Tập trung (focus mode): câu đang đọc LUÔN cần cuộn vào
-        // GIỮA khung nhìn để dễ nhìn — KHÔNG phụ thuộc vào việc hiệu ứng
-        // "zoom" (phóng to + dim các câu khác) đang BẬT hay TẮT. Trước đây
-        // lỡ gộp chung điều kiện spotlightZoomActive nên tắt zoom là mất
-        // luôn cả việc cuộn giữa — tách riêng 2 việc này: zoom chỉ còn
-        // quyết định phần SCALE/DIM (CSS, xem khối "HIỆU ỨNG SPOTLIGHT"),
-        // còn cuộn vào giữa thì luôn chạy khi đang ở focus mode.
+        // Câu đang đọc LUÔN cần cuộn vào GIỮA khung nhìn để dễ theo dõi:
+        //  - Focus mode: cuộn trong #focusContentArea (không phụ thuộc toggle
+        //    hiệu ứng zoom — zoom chỉ còn quyết định phần SCALE/DIM CSS).
+        //  - Mobile bình thường (không focus mode): #resultsToolbar bị cố
+        //    định che mất mép dưới màn hình -> cũng PHẢI tự cuộn cả trang để
+        //    câu đang đọc không bị trôi xuống khuất sau thanh công cụ (lỗi
+        //    thực tế đã gặp: chữ bị che khi đọc trên mobile, xem
+        //    scrollSentenceToCenter() để biết chi tiết từng trường hợp).
+        //  - Desktop bình thường: không cuộn ở đây (để "nearest" theo từng
+        //    từ xử lý như trước).
         // Dùng requestAnimationFrame (2 lần) để đợi layout ổn định (margin
         // của .active-playing vừa đổi có transition riêng) trước khi tính
         // vị trí cuộn — tính ngay lúc vừa thêm class dễ bị lệch 1 chút vì
         // layout chưa kịp cập nhật xong.
-        if (document.body.classList.contains("focus-active")) {
-          const blockEl = item.sentenceBlockEl;
-          requestAnimationFrame(() => requestAnimationFrame(() => {
-            scrollSentenceToCenter(blockEl);
-          }));
-        }
+        const blockEl = item.sentenceBlockEl;
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          scrollSentenceToCenter(blockEl);
+        }));
       }
       setSentencePlayButtonState(item, true);
 
