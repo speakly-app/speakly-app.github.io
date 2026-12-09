@@ -1,0 +1,3315 @@
+<!DOCTYPE html>
+<html lang="vi" class="scroll-smooth">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ReadFluent — Luyện Đọc Tiếng Anh Chuẩn Phát Âm</title>
+<meta name="description" content="Công cụ luyện đọc tiếng Anh: mỗi từ xếp chồng Anh - IPA - Việt, highlight cả 3 khi đọc, luyện shadowing.">
+
+<!-- ================================================================
+     THƯ VIỆN DÙNG QUA CDN (vẫn chỉ 1 file HTML duy nhất, không cần cài gì
+     cục bộ — chỉ cần máy có Internet khi tải trang để lấy 3 tài nguyên này):
+     1) Tailwind CSS (Play CDN)  — dựng layout/spacing/màu sắc nhanh, chuẩn.
+        Ghi chú: Play CDN KHÔNG tối ưu cho production ở quy mô lớn (sẽ có
+        1 dòng cảnh báo trong console), nhưng với 1 trang công cụ đơn lẻ
+        thế này thì hoàn toàn ổn và không ảnh hưởng người dùng.
+     2) Google Fonts "Inter"     — font chữ hiện đại, dễ đọc, nhiều cỡ.
+     3) Lucide Icons             — icon SVG sạch, nhẹ, thay cho emoji.
+     Nếu muốn chạy OFFLINE hoàn toàn: tải 3 file trên về máy, đổi link
+     bên dưới sang đường dẫn local — phần code JS phía dưới không cần sửa gì.
+     ================================================================ -->
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+
+<!-- ================================================================
+     TỪ ĐIỂN IPA OFFLINE (file riêng ipa-data.js, ~125.000 từ tiếng Anh,
+     nguồn CMU Pronouncing Dictionary - public domain). Phải đặt CÙNG THƯ
+     MỤC với file HTML này. Nạp qua thẻ <script src> (không phải fetch())
+     nên vẫn mở trực tiếp bằng cách bấm đúp file HTML là chạy được ngay,
+     KHÔNG cần chạy local server, KHÔNG bị chặn bởi CORS khi dùng file://
+     — đây là lý do dùng <script> thay vì fetch() cho file dữ liệu cục bộ.
+     Nhờ có từ điển này, tra IPA cho phần lớn từ KHÔNG CẦN GỌI MẠNG nữa:
+     nhanh hơn nhiều và không còn phụ thuộc API miễn phí hay bị giới hạn
+     tốc độ (rate-limit). API dictionaryapi.dev chỉ còn là PHƯƠNG ÁN DỰ
+     PHÒNG cuối cùng cho từ hiếm/mới không có trong 125.000 từ này.
+     ================================================================ -->
+<script src="ipa-data.js"></script>
+
+<!-- ================================================================
+     TỪ ĐIỂN ANH-VIỆT OFFLINE (file riêng vi-data.js, ~23.000 từ đơn, nguồn
+     gói npm @langle/en-vi — trích từ English Wiktionary (kaikki.org) + một
+     phần do AI viết bổ sung, giấy phép CC BY-SA 4.0). Cùng cơ chế nạp qua
+     <script src> như ipa-data.js để chạy được qua file:// không cần server.
+     Nhờ từ điển này, phần lớn từ tra được nghĩa tiếng Việt KHÔNG CẦN GỌI
+     MẠNG nữa — Google Translate chỉ còn là PHƯƠNG ÁN DỰ PHÒNG cho từ không
+     có trong 23.000 từ này (thường là từ hiếm, tên riêng, cụm từ...).
+     ================================================================ -->
+<script src="vi-data.js"></script>
+
+<script>
+  // Bật dark mode theo class="dark" trên <html> (Tailwind darkMode:'class')
+  tailwind.config = {
+    darkMode: 'class',
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+          mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace']
+        }
+      }
+    }
+  };
+</script>
+
+<style>
+  /* ============================================================
+     CSS TUỲ BIẾN cho các hiệu ứng động (highlight, active state)
+     mà Tailwind utility class thuần không tiện xử lý qua JS.
+     ============================================================ */
+  html { scroll-behavior: smooth; }
+  body { font-family: 'Inter', ui-sans-serif, system-ui, sans-serif; }
+
+  /* ============================================================
+     MÀU CHỦ ĐỀ (ACCENT) CỦA WEBSITE — toàn bộ nút/viền/highlight dùng các
+     biến này thay vì hex cứng, nên đổi 1 chỗ (html[data-accent="..."]) là
+     đổi màu nhấn khắp trang (nút Xử lý/Đọc toàn bộ, trạng thái active của
+     từ/câu, thanh trượt, viền focus...). Mặc định = Indigo (giao diện gốc
+     ban đầu); người dùng chọn thêm 7 màu qua popover "Màu chủ đề" ở header.
+     ============================================================ */
+  html {
+    --accent-50: #eef2ff;   --accent-100: #e0e7ff;  --accent-300: #a5b4fc;
+    --accent-400: #818cf8;  --accent-500: #6366f1;  --accent-600: #4f46e5;
+    --accent-700: #4338ca;
+    --accent-400-rgb: 129,140,248; --accent-500-rgb: 99,102,241;
+    --accent-600-rgb: 79,70,229;   --accent-700-rgb: 67,56,202;
+  }
+  html[data-accent="pink"] {
+    --accent-50: #fdf2f8;   --accent-100: #fce7f3;  --accent-300: #f9a8d4;
+    --accent-400: #f472b6;  --accent-500: #ec4899;  --accent-600: #db2777;
+    --accent-700: #be185d;
+    --accent-400-rgb: 244,114,182; --accent-500-rgb: 236,72,153;
+    --accent-600-rgb: 219,39,119;  --accent-700-rgb: 190,24,93;
+  }
+  html[data-accent="green"] {
+    --accent-50: #f0fdf4;   --accent-100: #dcfce7;  --accent-300: #86efac;
+    --accent-400: #4ade80;  --accent-500: #22c55e;  --accent-600: #16a34a;
+    --accent-700: #15803d;
+    --accent-400-rgb: 74,222,128; --accent-500-rgb: 34,197,94;
+    --accent-600-rgb: 22,163,74;  --accent-700-rgb: 21,128,61;
+  }
+  html[data-accent="blue"] {
+    --accent-50: #eff6ff;   --accent-100: #dbeafe;  --accent-300: #93c5fd;
+    --accent-400: #60a5fa;  --accent-500: #3b82f6;  --accent-600: #2563eb;
+    --accent-700: #1d4ed8;
+    --accent-400-rgb: 96,165,250; --accent-500-rgb: 59,130,246;
+    --accent-600-rgb: 37,99,235;  --accent-700-rgb: 29,78,216;
+  }
+  html[data-accent="orange"] {
+    --accent-50: #fff7ed;   --accent-100: #ffedd5;  --accent-300: #fdba74;
+    --accent-400: #fb923c;  --accent-500: #f97316;  --accent-600: #ea580c;
+    --accent-700: #c2410c;
+    --accent-400-rgb: 251,146,60; --accent-500-rgb: 249,115,22;
+    --accent-600-rgb: 234,88,12;  --accent-700-rgb: 194,65,12;
+  }
+  html[data-accent="red"] {
+    --accent-50: #fef2f2;   --accent-100: #fee2e2;  --accent-300: #fca5a5;
+    --accent-400: #f87171;  --accent-500: #ef4444;  --accent-600: #dc2626;
+    --accent-700: #b91c1c;
+    --accent-400-rgb: 248,113,113; --accent-500-rgb: 239,68,68;
+    --accent-600-rgb: 220,38,38;   --accent-700-rgb: 185,28,28;
+  }
+  html[data-accent="purple"] {
+    --accent-50: #faf5ff;   --accent-100: #f3e8ff;  --accent-300: #d8b4fe;
+    --accent-400: #c084fc;  --accent-500: #a855f7;  --accent-600: #9333ea;
+    --accent-700: #7e22ce;
+    --accent-400-rgb: 192,132,252; --accent-500-rgb: 168,85,247;
+    --accent-600-rgb: 147,51,234;  --accent-700-rgb: 126,34,206;
+  }
+  html[data-accent="pastel"] {
+    --accent-50: #f5f3ff;   --accent-100: var(--accent-100);  --accent-300: var(--accent-300);
+    --accent-400: #a78bfa;  --accent-500: #9b87f5;  --accent-600: #8b74ec;
+    --accent-700: #7860d9;
+    --accent-400-rgb: 167,139,250; --accent-500-rgb: 155,135,245;
+    --accent-600-rgb: 139,116,236; --accent-700-rgb: 120,96,217;
+  }
+  .theme-swatch { width: 34px; height: 34px; border-radius: 9999px; cursor: pointer; transition: transform .12s; border: 2px solid transparent; display: flex; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1px rgba(100,116,139,.25); }
+  .theme-swatch:hover { transform: scale(1.12); }
+  .theme-swatch.active { border-color: #0f172a; }
+  .dark .theme-swatch.active { border-color: #fff; }
+
+  /* ============================================================
+     THẺ TỪNG TỪ — xếp chồng dọc: Anh (trên) → IPA (giữa) → Việt (dưới).
+     Mỗi từ có nền nhạt riêng để 3 dòng rõ ràng là "1 khối", đỡ bị rối mắt
+     khi nhìn cả đoạn dài nhiều màu chữ khác nhau liền kề nhau.
+     ============================================================ */
+  .word-cell {
+    display: inline-flex; flex-direction: column; align-items: center;
+    padding: 6px 10px 7px; margin: 3px; border-radius: 10px;
+    background: rgba(100,116,139,.045);
+    cursor: pointer; transition: background .12s, box-shadow .12s, transform .08s;
+    vertical-align: top; line-height: 1.4;
+    position: relative; /* làm điểm neo cho icon "i" (xem đầy đủ nghĩa) ở góc */
+  }
+  .dark .word-cell { background: rgba(148,163,184,.055); }
+  .word-cell:hover { background: rgba(var(--accent-500-rgb),.12); }
+  .dark .word-cell:hover { background: rgba(var(--accent-400-rgb),.18); }
+  .word-cell:active { transform: scale(.96); }
+
+  /* Icon "i" — xem nghĩa tiếng Việt ĐẦY ĐỦ (ô chỉ hiện bản rút gọn). Đặt
+     mờ nhạt ở góc trên-phải mỗi ô, chỉ hiện RÕ khi hover (desktop) để đỡ
+     rối mắt lúc đọc bình thường; trên mobile (không có hover) hiện sẵn mờ
+     nhẹ để vẫn biết nó tồn tại và bấm được. */
+  .word-info-btn {
+    position: absolute; top: 1px; right: 1px; width: 15px; height: 15px;
+    border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    color: var(--accent-500); background: var(--bg-card); opacity: .35;
+    transition: opacity .15s, background .15s, color .15s; padding: 2px;
+    box-shadow: 0 0 0 1px rgba(100,116,139,.15);
+  }
+  .word-cell:hover .word-info-btn { opacity: 1; }
+  .word-info-btn:hover { background: var(--accent-100); opacity: 1 !important; }
+  .dark .word-info-btn { color: var(--accent-300); background: var(--bg-subtle); }
+  .dark .word-info-btn:hover { background: rgba(var(--accent-500-rgb),.3); }
+  /* Icon SVG bên trong là "replaced element" trong flex container — PHẢI
+     ép flex:none + kích thước CỐ ĐỊNH, nếu không nó có thể bị co về 0 và
+     biến mất hoàn toàn (lỗi đã gặp lặp lại vài lần với các nút icon+chữ
+     khác trong app này — luôn nhớ áp dụng ngay từ đầu cho nút icon mới). */
+  .word-info-btn svg { flex: none; width: 10px; height: 10px; }
+  @media (max-width: 639px) {
+    .word-info-btn { opacity: .5; width: 13px; height: 13px; top: 0; right: 0; }
+  }
+
+  .word-en {
+    font-weight: 800; color: #0f172a;
+    font-size: calc(1.14rem * var(--font-scale, 1));
+    white-space: nowrap;
+  }
+  .dark .word-en { color: #ffffff; }
+
+  .word-ipa {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    color: var(--accent-700); font-size: calc(.88rem * var(--font-scale, 1));
+    white-space: nowrap; margin-top: 4px; font-weight: 700; letter-spacing: .01em;
+  }
+  .dark .word-ipa { color: var(--accent-300); font-weight: 600; }
+
+  .word-vi {
+    color: #1e293b; font-weight: 600; font-size: calc(.87rem * var(--font-scale, 1));
+    white-space: nowrap; margin-top: 3px;
+  }
+  .dark .word-vi { color: #e2e8f0; font-weight: 500; }
+
+  /* MOBILE: nghĩa tiếng Việt thường là CỤM DÀI (vd "làm sao, như thế nào,
+     sao") — nếu giữ white-space:nowrap như desktop, nó ép cả ô-từ (word-
+     cell) rộng ra theo, chỉ còn vừa 1-2 ô/dòng trên màn hình hẹp, nhìn rời
+     rạc và lãng phí khoảng trống (phản hồi thực tế: "responsive mobile nội
+     dung đọc nó chưa hợp lí"). Cho XUỐNG DÒNG + giới hạn chiều rộng tối đa
+     để ô-từ gọn lại, xếp được nhiều từ/dòng hơn, đọc tự nhiên như câu văn
+     thật thay vì 1 bảng ô vuông thưa thớt. */
+  .sentence-btn-label { display: none; }
+
+  @media (max-width: 639px) {
+    .word-vi, .word-ipa { white-space: normal; max-width: 108px; text-align: center; line-height: 1.25; }
+    .word-cell { max-width: 128px; }
+
+    /* THIẾT KẾ LẠI MOBILE — nội dung trước đó quá TO (chữ lớn, đệm rộng,
+       mỗi từ như 1 thẻ flashcard riêng) khiến màn hình hẹp chỉ hiện được
+       1-2 câu, không có cảm giác "đọc văn bản" mà giống bảng ô vuông rời
+       rạc, khó tập trung. Thu nhỏ CHỮ + ĐỆM đáng kể, bớt bo góc/nền mỗi ô
+       để các từ xếp SÁT NHAU hơn, đọc liền mạch như câu văn thật, đồng
+       thời vẫn đủ lớn để chạm (tap) chính xác từng từ. */
+    .word-cell { padding: 2px 5px 3px; margin: 1px; border-radius: 8px; }
+    .word-en { font-size: calc(.95rem * var(--font-scale, 1)); }
+    .word-ipa { font-size: calc(.72rem * var(--font-scale, 1)); margin-top: 1px; }
+    .word-vi { font-size: calc(.72rem * var(--font-scale, 1)); margin-top: 1px; max-width: 100px; }
+    /* Giảm đệm khung thẻ văn bản để nhường chỗ cho nội dung (p-5 mặc định
+       hơi rộng trên màn hình hẹp). */
+    #printArea { padding: 14px 12px !important; }
+    /* Khoảng cách giữa các câu/khối cũng thu gọn lại cho đỡ dài trang. */
+    .sentence-block { margin-bottom: 10px !important; }
+
+    /* CỘT ĐIỀU KHIỂN MỖI CÂU (Nghe/Lặp/Ẩn Anh-IPA-Nghĩa) — trên desktop
+       xếp dọc 2 hàng bên TRÁI, chừa chỗ cho đoạn text bên phải. Trên mobile
+       màn hình hẹp, cách đó ép đoạn text chỉ còn phần nhỏ bên phải, chữ dồn
+       cục khó đọc. Đổi sang: TẤT CẢ 5 nút gộp chung 1 HÀNG NGANG nằm TRÊN
+       cùng, đoạn text (câu) xuống dòng NGAY DƯỚI và chiếm trọn 100% chiều
+       rộng — dễ nhìn, dễ theo dõi hơn hẳn khi đọc bằng 1 tay. */
+    .sentence-block { flex-direction: column; }
+    .sentence-controls-col {
+      flex-direction: row !important; align-items: center; margin-top: 0; margin-right: 0;
+      margin-bottom: 6px; gap: 10px;
+    }
+    .sentence-controls-row { gap: 8px; }
+    .sentence-row { width: 100%; }
+    /* "Show full" — thêm CHỮ cạnh icon (Nghe/Lặp/Anh/IPA/Nghĩa) để dễ hiểu
+       hơn là chỉ icon trơn, đồng thời lấp bớt khoảng trống rộng còn thừa
+       bên phải hàng nút trước đây. Đổi từ hình TRÒN cố định sang dạng
+       VIÊN THUỐC (pill) tự co giãn theo chữ. */
+    .sentence-btn-label { display: inline; font-size: .66rem; font-weight: 700; white-space: nowrap; }
+    .sentence-play-btn, .sentence-repeat-btn, .sentence-toggle-btn {
+      width: auto !important; height: auto !important; border-radius: 9999px !important;
+      padding: 5px 10px; gap: 4px;
+    }
+    /* QUAN TRỌNG: icon SVG là "replaced element" trong flex container —
+       nếu không ép flex:none + kích thước CỐ ĐỊNH, nó có thể bị CO VỀ 0
+       (biến mất hoàn toàn, chỉ còn chữ) khi đứng cạnh text trong 1 hàng
+       flex hẹp (đã gặp đúng lỗi này với toolbar chính, nay lặp lại ở đây). */
+    .sentence-play-btn svg, .sentence-repeat-btn svg, .sentence-toggle-btn svg {
+      flex: none; width: 14px; height: 14px;
+    }
+    .sentence-toggle-btn { padding: 4px 8px; }
+  }
+
+  /* Từ chưa tra được IPA/nghĩa đầy đủ: gạch chân chấm đỏ dưới từ Anh */
+  .word-cell.cell-issue .word-en { border-bottom: 2px dotted #ef4444; }
+
+  /* Khi TỪ NÀY đang được đọc: active CẢ 3 PHẦN (Anh + IPA + Việt) cùng lúc
+     — tông chủ đạo INDIGO (đồng bộ màu thương hiệu của app). Có viền sáng
+     rõ (ring) + đổ bóng đậm + hơi phóng to để nổi bật thật rõ, không bị
+     lẫn với các thẻ từ bình thường xung quanh. */
+  .word-cell.speaking {
+    background: var(--accent-600);
+    box-shadow: 0 0 0 3px rgba(255,255,255,.9), 0 3px 10px rgba(var(--accent-600-rgb),.45);
+    transform: scale(1.045);
+    z-index: 1; position: relative;
+  }
+  .word-cell.speaking .word-en { color: #ffffff; font-weight: 800; }
+  .word-cell.speaking .word-ipa { color: #ffffff; font-weight: 700; opacity: 1; }
+  .word-cell.speaking .word-vi { color: #e0e7ff; font-weight: 700; }
+  .dark .word-cell.speaking {
+    background: var(--accent-500);
+    box-shadow: 0 0 0 3px rgba(15,23,42,.9), 0 3px 12px rgba(var(--accent-500-rgb),.5);
+  }
+  .dark .word-cell.speaking .word-en { color: #ffffff; }
+  .dark .word-cell.speaking .word-ipa { color: #ffffff; }
+  .dark .word-cell.speaking .word-vi { color: #e0e7ff; }
+
+  /* Dấu câu gắn liền sau từ (., , ! ? "...) — không phải 1 "từ" riêng */
+  .punct-text { color: #94a3b8; font-weight: 600; align-self: flex-end; margin-bottom: 16px; }
+
+  /* Mỗi câu là 1 hàng các word-cell có thể xuống dòng tự nhiên */
+  .sentence-row { display: flex; flex-wrap: wrap; align-items: flex-start; }
+
+  /* Khối bao quanh 1 câu: khi đang đọc — viền trái DÀY + đậm màu indigo,
+     kèm 1 lớp nền indigo rất nhạt phủ cả câu, để nhận ra ngay từ xa câu
+     nào đang được đọc mà không cần nhìn kỹ từng từ. */
+  .sentence-block {
+    border-left: 4px solid transparent; padding-left: 10px; margin-left: -14px;
+    border-radius: 8px;
+    transition: border-color .2s, background .2s, opacity .4s ease, filter .4s ease, transform .3s ease, margin .3s ease;
+  }
+  .sentence-block.active-playing {
+    border-left-color: var(--accent-600);
+    background: rgba(var(--accent-600-rgb),.06);
+  }
+  .dark .sentence-block.active-playing {
+    border-left-color: var(--accent-400);
+    background: rgba(var(--accent-400-rgb),.1);
+  }
+
+  /* ============================================================
+     HIỆU ỨNG "SPOTLIGHT" TRONG CHẾ ĐỘ TẬP TRUNG ĐỌC (focus mode) — chỉ
+     bật khi CẢ 2 điều kiện: đang ở focus mode (body.focus-active) VÀ
+     đang phát âm 1 câu (body.is-reading, xem playAllFrom/stopAll). Câu
+     đang đọc giữ nguyên 100% sáng rõ; mọi câu còn lại tự hạ sáng + giảm
+     bão hoà màu xuống, kéo mắt người đọc tập trung đúng vào câu đang
+     nghe, giống hiệu ứng "spotlight" sân khấu. Dừng đọc -> mọi thứ tự
+     trả lại sáng bình thường ngay (chuyển mượt qua transition ở trên).
+     Thêm :not(.spotlight-zoom-off) — người dùng có thể TẮT RIÊNG hiệu
+     ứng này (nút "Hiệu ứng zoom" trong overlay) mà vẫn ở màn hình tập
+     trung bình thường, xem setSpotlightZoom(). */
+  body.focus-active.is-reading:not(.spotlight-zoom-off) .sentence-block {
+    opacity: .3; filter: saturate(.5);
+  }
+  /* Câu đang đọc: KHÔNG chỉ sáng rõ (opacity/filter ở trên) mà còn tự PHÓNG
+     TO (scale) ngay tại chỗ + nổi hẳn lên trên (z-index) để mắt dồn thẳng
+     vào đúng câu đang nghe — đúng yêu cầu "zoom lên nhìn focus hơn". Căn
+     giữa khung nhìn được xử lý ở JS (scrollIntoView block:"center") ngay
+     lúc câu này bắt đầu đọc, xem speakItem(). */
+  body.focus-active.is-reading:not(.spotlight-zoom-off) .sentence-block.active-playing {
+    opacity: 1; filter: none;
+    transform: scale(1.08);
+    transform-origin: center center;
+    position: relative; z-index: 2;
+    margin-top: 10px; margin-bottom: 10px; /* chừa thêm khoảng trống để câu phóng to đỡ chồng lên câu kề bên */
+  }
+
+
+  /* Đồng thời hạ sáng luôn các nút PHỤ (ẩn/hiện, copy/tải/in, "...", nhãn
+     "Chế độ tập trung đọc") trong lúc đang đọc — chỉ giữ rõ các nút QUAN
+     TRỌNG: Đọc toàn bộ/Lặp lại/Dừng ngay/Mở rộng-Thu nhỏ/Thoát, để người
+     dùng luôn dễ dàng điều khiển việc đọc mà không bị phân tâm bởi các
+     tuỳ chọn phụ xung quanh. */
+  #focusHeaderLabel, #resultsToolbar #toggleEnBtn, #resultsToolbar #toggleIpaBtn,
+  #resultsToolbar #toggleViBtn, #resultsToolbar #copyAllBtnDesktop,
+  #resultsToolbar #downloadBtnDesktop, #resultsToolbar #printBtnDesktop,
+  #resultsToolbar #moreActionsBtn, #resultsToolbar #resultsCount {
+    transition: opacity .4s ease;
+  }
+  body.focus-active.is-reading #focusHeaderLabel,
+  body.focus-active.is-reading #resultsToolbar #toggleEnBtn,
+  body.focus-active.is-reading #resultsToolbar #toggleIpaBtn,
+  body.focus-active.is-reading #resultsToolbar #toggleViBtn,
+  body.focus-active.is-reading #resultsToolbar #copyAllBtnDesktop,
+  body.focus-active.is-reading #resultsToolbar #downloadBtnDesktop,
+  body.focus-active.is-reading #resultsToolbar #printBtnDesktop,
+  body.focus-active.is-reading #resultsToolbar #moreActionsBtn,
+  body.focus-active.is-reading #resultsToolbar #resultsCount {
+    opacity: .3;
+  }
+
+  .sentence-play-btn {
+    flex: none; width: 26px; height: 26px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--accent-500); background: var(--accent-50);
+    transition: background .15s;
+  }
+  .sentence-play-btn:hover { background: var(--accent-100); }
+  .dark .sentence-play-btn { color: var(--accent-300); background: rgba(var(--accent-500-rgb),.15); }
+  .dark .sentence-play-btn:hover { background: rgba(var(--accent-500-rgb),.25); }
+
+  /* Khi câu này đang được đọc, nút chuyển thành nút DỪNG màu đỏ, dễ thấy,
+     để người dùng dừng ngay tại vị trí đang đọc mà không cần cuộn lên trên. */
+  .sentence-play-btn-active { color: #e11d48 !important; background: #ffe4e6 !important; }
+  .sentence-play-btn-active:hover { background: #fecdd3 !important; }
+  .dark .sentence-play-btn-active { color: #fda4af !important; background: rgba(225,29,72,.2) !important; }
+  .dark .sentence-play-btn-active:hover { background: rgba(225,29,72,.32) !important; }
+
+  /* Nút lặp lại riêng từng câu — màu phụ (xám), nhỏ hơn nút play chính */
+  .sentence-repeat-btn {
+    flex: none; width: 22px; height: 22px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    color: #94a3b8; background: #f1f5f9;
+    transition: background .15s, color .15s;
+  }
+  .sentence-repeat-btn:hover { background: #e2e8f0; color: #475569; }
+  .dark .sentence-repeat-btn { color: #64748b; background: rgba(148,163,184,.12); }
+  .dark .sentence-repeat-btn:hover { background: rgba(148,163,184,.22); color: #cbd5e1; }
+
+  /* Khi đang BẬT lặp lại liên tục cho câu này — nổi bật màu tím/indigo để
+     phân biệt rõ với trạng thái dừng (đỏ) của nút play bên cạnh. */
+  .sentence-repeat-btn-active { color: var(--accent-700) !important; background: var(--accent-100) !important; }
+  .sentence-repeat-btn-active:hover { background: var(--accent-300) !important; }
+  .dark .sentence-repeat-btn-active { color: var(--accent-300) !important; background: rgba(var(--accent-700-rgb),.25) !important; }
+  .dark .sentence-repeat-btn-active:hover { background: rgba(var(--accent-700-rgb),.38) !important; }
+
+  /* Nút "Lặp lại" TOÀN BỘ văn bản trên thanh công cụ đọc — cùng kiểu toggle
+     ON/OFF và cùng tông tím/indigo với nút lặp lại riêng từng câu, để nhất
+     quán: bật thì lặp lại cả văn bản liên tục, bấm lại để tắt. */
+  .repeat-all-btn.is-active {
+    background: var(--accent-100) !important; color: var(--accent-700) !important;
+  }
+  .repeat-all-btn.is-active:hover { background: var(--accent-300) !important; }
+  .dark .repeat-all-btn.is-active { background: rgba(var(--accent-700-rgb),.25) !important; color: var(--accent-300) !important; }
+  .dark .repeat-all-btn.is-active:hover { background: rgba(var(--accent-700-rgb),.38) !important; }
+
+  /* Nút nhỏ "P" (phiên âm) / "V" (nghĩa) riêng từng câu — ẩn/hiện CHỈ câu
+     đó, độc lập với 2 nút ẩn/hiện toàn cục trên thanh công cụ đọc. Mặc
+     định xám nhạt khi đang BẬT hiển thị; khi TẮT (đã ẩn): gạch ngang qua
+     chữ + nền vàng nhạt, cùng tông với 2 nút ẩn/hiện toàn cục cho nhất quán. */
+  .sentence-toggle-btn {
+    flex: none; width: 20px; height: 20px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    color: #94a3b8; background: transparent; transition: background .15s, color .15s;
+  }
+  .sentence-toggle-btn:hover { background: #f1f5f9; color: #475569; }
+  .dark .sentence-toggle-btn { color: #64748b; }
+  .dark .sentence-toggle-btn:hover { background: rgba(148,163,184,.15); color: #cbd5e1; }
+  .sentence-toggle-btn.is-off { background: #fef3c7; color: #b45309; }
+  .sentence-toggle-btn.is-off:hover { background: #fde68a; }
+  .dark .sentence-toggle-btn.is-off { background: rgba(251,191,36,.18); color: #fcd34d; }
+  .dark .sentence-toggle-btn.is-off:hover { background: rgba(251,191,36,.28); }
+
+  /* Cột chứa 4 nút điều khiển của 1 câu, xếp 2 hàng: Nghe+Lặp ở trên,
+     IPA+Nghĩa ở dưới — tận dụng khoảng trống dọc thay vì kéo dài thành 1
+     hàng ngang 4 icon dễ rối mắt. */
+  .sentence-controls-col {
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    flex: none; margin-top: 4px; margin-right: 10px;
+  }
+  .sentence-controls-row { display: flex; align-items: center; gap: 3px; }
+
+  /* Khi ẩn CỤC BỘ (riêng 1 câu): ẩn đúng dòng IPA hoặc nghĩa của RIÊNG câu
+     đó, không ảnh hưởng các câu khác */
+  .sentence-block.en-hidden-local .word-en { display: none; }
+  .sentence-block.ipa-hidden-local .word-ipa { display: none; }
+  .sentence-block.vi-hidden-local .word-vi { display: none; }
+  .sentence-block.vi-hidden-local .word-info-btn { display: none; } /* ẩn nghĩa thì ẩn luôn icon "i" (không còn gì để xem) */
+
+  /* Nhóm nút chọn "số câu / khối" — dạng segmented control, nút đang chọn
+     nổi bật nền indigo, các nút còn lại trong suốt/xám nhạt. */
+  .group-size-btn {
+    min-width: 21px; padding: 2px 6px; border-radius: 6px;
+    font-size: .74rem; font-weight: 600; color: #64748b;
+    transition: background .15s, color .15s;
+  }
+  .group-size-btn:hover { background: #f1f5f9; color: #334155; }
+  .group-size-btn.active { background: var(--accent-600); color: #fff; }
+  .group-size-btn.active:hover { background: var(--accent-700); }
+  .dark .group-size-btn { color: #94a3b8; }
+  .dark .group-size-btn:hover { background: rgba(148,163,184,.15); color: #e2e8f0; }
+  .dark .group-size-btn.active { background: var(--accent-500); color: #fff; }
+  .dark .group-size-btn.active:hover { background: var(--accent-400); }
+
+  /* Nhóm nút chọn "cỡ chữ" — cùng kiểu segmented control như "Số câu / khối"
+     nhưng chữ "A" hiển thị to dần để người dùng thấy ngay mức cỡ chữ. */
+  .font-scale-btn {
+    min-width: 21px; padding: 2px 6px; border-radius: 6px;
+    font-weight: 700; color: #64748b; line-height: 1;
+    transition: background .15s, color .15s;
+  }
+  .font-scale-btn:hover { background: #f1f5f9; color: #334155; }
+  .font-scale-btn.active { background: var(--accent-600); color: #fff; }
+  .font-scale-btn.active:hover { background: var(--accent-700); }
+  .dark .font-scale-btn { color: #94a3b8; }
+  .dark .font-scale-btn:hover { background: rgba(148,163,184,.15); color: #e2e8f0; }
+  .dark .font-scale-btn.active { background: var(--accent-500); color: #fff; }
+  .dark .font-scale-btn.active:hover { background: var(--accent-400); }
+
+  /* Nút "Xử lý văn bản" nhấp nháy nhẹ + viền sáng khi người dùng vừa đổi
+     "Số câu / khối" sau khi đã xử lý xong — nhắc rõ cần bấm lại để áp dụng
+     cách nhóm câu mới (xử lý lại rất nhanh vì IPA/nghĩa đã có sẵn trong cache). */
+  .needs-reprocess { animation: needsReprocessPulse 1.6s ease-in-out infinite; }
+  .needs-reprocess::after {
+    content: ""; position: absolute; inset: -3px; border-radius: 14px;
+    border: 2px solid #fbbf24; pointer-events: none;
+    animation: needsReprocessRing 1.6s ease-in-out infinite;
+  }
+  @keyframes needsReprocessPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(251,191,36,.45); }
+    50% { box-shadow: 0 0 0 6px rgba(251,191,36,0); }
+  }
+  @keyframes needsReprocessRing {
+    0%, 100% { opacity: .55; }
+    50% { opacity: 1; }
+  }
+
+  /* Nút ẩn/hiện IPA & nghĩa trên thanh công cụ đọc — màu xám khi đang BẬT
+     hiển thị (trạng thái mặc định, bình thường), chuyển sang nền vàng nhạt
+     khi TẮT hiển thị (đang ẩn dòng đó) để dễ nhận biết đang ở chế độ nào. */
+  .toggle-view-btn { color: #64748b; }
+  .toggle-view-btn:hover { background: #f1f5f9; color: #334155; }
+  .dark .toggle-view-btn { color: #94a3b8; }
+  .dark .toggle-view-btn:hover { background: rgba(148,163,184,.15); color: #e2e8f0; }
+  .toggle-view-btn.is-off { background: #fef3c7; color: #92400e; }
+  .toggle-view-btn.is-off:hover { background: #fde68a; }
+  .dark .toggle-view-btn.is-off { background: rgba(251,191,36,.18); color: #fcd34d; }
+  .dark .toggle-view-btn.is-off:hover { background: rgba(251,191,36,.28); }
+
+  /* Ẩn hẳn dòng IPA/nghĩa trong toàn bộ văn bản khi người dùng bấm tắt —
+     giúp tập trung đọc thuần tiếng Anh, bật lại bất cứ lúc nào. */
+  #fullTextBlock.hide-en .word-en { display: none; }
+  #fullTextBlock.hide-ipa .word-ipa { display: none; }
+  #fullTextBlock.hide-vi .word-vi { display: none; }
+  #fullTextBlock.hide-vi .word-info-btn { display: none; } /* ẩn nghĩa toàn cục thì ẩn luôn icon "i" */
+
+  /* Spinner nhỏ dùng khi đang gọi API */
+  .spinner {
+    width: 12px; height: 12px; border: 2px solid rgba(100,116,139,.25);
+    border-top-color: var(--accent-500); border-radius: 50%;
+    animation: spin .8s linear infinite; display: inline-block; flex: none;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Thanh trượt (range) tuỳ biến cho gọn và đồng bộ theme */
+  input[type="range"] {
+    -webkit-appearance: none; appearance: none; height: 6px; border-radius: 999px;
+    background: linear-gradient(to right, var(--accent-500) var(--range-progress, 50%), #e2e8f0 var(--range-progress, 50%));
+    cursor: pointer;
+  }
+  .dark input[type="range"] {
+    background: linear-gradient(to right, var(--accent-400) var(--range-progress, 50%), #334155 var(--range-progress, 50%));
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%;
+    background: var(--accent-600); border: 3px solid white; box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: pointer;
+  }
+  .dark input[type="range"]::-webkit-slider-thumb { background: var(--accent-400); border-color: #0f172a; }
+  input[type="range"]::-moz-range-thumb {
+    width: 18px; height: 18px; border-radius: 50%; background: var(--accent-600);
+    border: 3px solid white; box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: pointer;
+  }
+
+  /* ============================================================
+     THẺ NÂNG CAO (card-elevated) — đổ bóng nhiều lớp mềm mại hơn
+     shadow-sm mặc định của Tailwind, tạo cảm giác "nổi" nhẹ nhàng, sang
+     trọng hơn cho 2 khối chính (nhập văn bản + nội dung đọc). Dark mode
+     dùng viền sáng mờ thay vì bóng đen (bóng đen gần như vô hình trên nền
+     tối) để vẫn cảm nhận được độ sâu/phân lớp.
+     ============================================================ */
+  .card-elevated {
+    box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 8px 24px -8px rgba(15,23,42,.10), 0 1px 0 rgba(15,23,42,.03);
+  }
+  .dark .card-elevated {
+    box-shadow: 0 1px 0 rgba(255,255,255,.02) inset, 0 10px 28px -10px rgba(0,0,0,.55);
+  }
+
+  /* Focus-visible đồng bộ màu chủ đề (accent) thay vì viền xanh mặc định
+     của trình duyệt — vừa đẹp hơn vừa rõ ràng cho điều hướng bàn phím. */
+  button:focus-visible, a:focus-visible, [tabindex]:focus-visible,
+  input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--accent-500); outline-offset: 2px;
+  }
+
+
+  /* ============================================================
+     MÀU NỀN WEBSITE (BACKGROUND) — tách riêng khỏi màu nhấn (accent):
+     accent đổi màu NÚT/VIỀN/HIGHLIGHT, còn đây đổi màu NỀN TRANG/THẺ.
+     Mặc định = trắng/xám trung tính (giao diện gốc); 7 màu còn lại tô 1
+     lớp "tint" nhạt lên NỀN TRANG + Ô ĐIỀU KHIỂN, còn thẻ/card chính vẫn
+     giữ trắng (ở light mode) để chữ luôn rõ, dễ đọc.
+     ============================================================ */
+  html {
+    --bg-page: #f8fafc; --bg-card: #ffffff; --bg-popover: #ffffff;
+    --bg-subtle: #f1f5f9; --bg-subtle-hover: #e2e8f0;
+  }
+  html.dark {
+    --bg-page: #0a0f1c; --bg-card: #0f172a; --bg-popover: #1e293b;
+    --bg-subtle: #1e293b; --bg-subtle-hover: #334155;
+  }
+
+  html[data-bg="pink"] {
+    --bg-page: #fdf2f8; --bg-card: #ffffff; --bg-popover: #ffffff;
+    --bg-subtle: #fce7f3; --bg-subtle-hover: #fbcfe8;
+  }
+  html.dark[data-bg="pink"] {
+    --bg-page: #500724; --bg-card: #831843; --bg-popover: #9d174d;
+    --bg-subtle: #9d174d; --bg-subtle-hover: #831843;
+  }
+
+  html[data-bg="green"] {
+    --bg-page: #f0fdf4; --bg-card: #ffffff; --bg-popover: #ffffff;
+    --bg-subtle: #dcfce7; --bg-subtle-hover: #bbf7d0;
+  }
+  html.dark[data-bg="green"] {
+    --bg-page: #052e16; --bg-card: #14532d; --bg-popover: #166534;
+    --bg-subtle: #166534; --bg-subtle-hover: #14532d;
+  }
+
+  html[data-bg="blue"] {
+    --bg-page: #eff6ff; --bg-card: #ffffff; --bg-popover: #ffffff;
+    --bg-subtle: #dbeafe; --bg-subtle-hover: #bfdbfe;
+  }
+  html.dark[data-bg="blue"] {
+    --bg-page: #172554; --bg-card: #1e3a8a; --bg-popover: #1e40af;
+    --bg-subtle: #1e40af; --bg-subtle-hover: #1e3a8a;
+  }
+
+  html[data-bg="orange"] {
+    --bg-page: #fff7ed; --bg-card: #ffffff; --bg-popover: #ffffff;
+    --bg-subtle: #ffedd5; --bg-subtle-hover: #fed7aa;
+  }
+  html.dark[data-bg="orange"] {
+    --bg-page: #431407; --bg-card: #7c2d12; --bg-popover: #9a3412;
+    --bg-subtle: #9a3412; --bg-subtle-hover: #7c2d12;
+  }
+
+  html[data-bg="red"] {
+    --bg-page: #fef2f2; --bg-card: #ffffff; --bg-popover: #ffffff;
+    --bg-subtle: #fee2e2; --bg-subtle-hover: #fecaca;
+  }
+  html.dark[data-bg="red"] {
+    --bg-page: #450a0a; --bg-card: #7f1d1d; --bg-popover: #991b1b;
+    --bg-subtle: #991b1b; --bg-subtle-hover: #7f1d1d;
+  }
+
+  html[data-bg="purple"] {
+    --bg-page: #faf5ff; --bg-card: #ffffff; --bg-popover: #ffffff;
+    --bg-subtle: #f3e8ff; --bg-subtle-hover: #e9d5ff;
+  }
+  html.dark[data-bg="purple"] {
+    --bg-page: #3b0764; --bg-card: #581c87; --bg-popover: #6b21a8;
+    --bg-subtle: #6b21a8; --bg-subtle-hover: #581c87;
+  }
+
+  html[data-bg="pastel"] {
+    --bg-page: #f5f3ff; --bg-card: #ffffff; --bg-popover: #ffffff;
+    --bg-subtle: #ede9fe; --bg-subtle-hover: #ddd6fe;
+  }
+  html.dark[data-bg="pastel"] {
+    --bg-page: #2e1065; --bg-card: #4c1d95; --bg-popover: #5b21b6;
+    --bg-subtle: #5b21b6; --bg-subtle-hover: #4c1d95;
+  }
+
+  ::selection { background: var(--accent-300); }
+
+  /* ============================================================
+     TOOLTIP CHÚ THÍCH NGẮN cho icon — hover vào icon hiện ngay 1-2 từ mô
+     tả tính năng, giúp người dùng hiểu icon đó làm gì mà không cần đoán.
+     Dùng data-tip="..." trên element; CSS thuần (không cần JS), hiện
+     nhanh (~150ms, có chút trễ để không nhấp nháy khi rê chuột ngang qua),
+     tự xuống hàng nếu chữ dài, không chặn click (pointer-events: none).
+     ============================================================ */
+  [data-tip] { position: relative; }
+  [data-tip]::after {
+    content: attr(data-tip);
+    position: absolute; bottom: calc(100% + 7px); left: 50%; transform: translateX(-50%) translateY(3px);
+    background: #1e293b; color: #fff; font-size: .7rem; font-weight: 600;
+    padding: 4px 8px; border-radius: 6px; white-space: nowrap;
+    opacity: 0; visibility: hidden; pointer-events: none; z-index: 50;
+    transition: opacity .12s ease .15s, transform .12s ease .15s, visibility .12s ease .15s;
+  }
+  [data-tip]::before {
+    content: ""; position: absolute; bottom: calc(100% + 3px); left: 50%; transform: translateX(-50%) translateY(3px);
+    border: 4px solid transparent; border-top-color: #1e293b;
+    opacity: 0; visibility: hidden; pointer-events: none; z-index: 50;
+    transition: opacity .12s ease .15s, transform .12s ease .15s, visibility .12s ease .15s;
+  }
+  [data-tip]:hover::after, [data-tip]:hover::before { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); }
+  .dark [data-tip]::after { background: #f1f5f9; color: #0f172a; }
+  .dark [data-tip]::before { border-top-color: #f1f5f9; }
+  /* Icon ở gần mép dưới màn hình (vd thanh đáy chế độ toàn màn hình) cần
+     tooltip bật lên PHÍA TRÊN như trên là đủ; icon ở sát mép trên (hàng
+     đầu trang) thì bật tooltip XUỐNG DƯỚI để không bị cắt ngoài viewport. */
+  [data-tip-below]::after { bottom: auto; top: calc(100% + 7px); transform: translateX(-50%) translateY(-3px); }
+  [data-tip-below]:hover::after { transform: translateX(-50%) translateY(0); }
+  [data-tip-below]::before { bottom: auto; top: calc(100% + 3px); transform: translateX(-50%) translateY(-3px); border-top-color: transparent; border-bottom-color: #1e293b; }
+  [data-tip-below]:hover::before { transform: translateX(-50%) translateY(0); }
+  .dark [data-tip-below]::before { border-bottom-color: #f1f5f9; }
+
+  /* Các nút trong #resultsToolbar (ẩn/hiện Anh-IPA-Nghĩa, Toàn màn hình,
+     Thêm) DI CHUYỂN vị trí tuỳ ngữ cảnh: bình thường nằm Ở ĐẦU trang
+     (trong header) nên cần tooltip bật XUỐNG; nhưng khi vào "Chế độ tập
+     trung đọc" (focus mode) hay trên mobile, CHÍNH DOM NODE NÀY được dời
+     xuống thanh Ở ĐÁY màn hình — lúc đó tooltip phải bật LÊN TRÊN như mặc
+     định, nếu không sẽ bị cắt/ẩn mất ngoài mép dưới màn hình (đúng lỗi đã
+     gặp: "hover mấy menu cũng bị ẩn" trong chế độ full). Vì vậy KHÔNG gắn
+     cứng data-tip-below trên các nút này trong HTML — chỉ ép bật xuống
+     bằng CSS CÓ ĐIỀU KIỆN: desktop (≥640px) VÀ KHÔNG ở focus mode (lúc đó
+     toolbar chắc chắn vẫn ở trong header, đầu trang). */
+  @media (min-width: 640px) {
+    body:not(.focus-active) #headerBar #resultsToolbar [data-tip]::after {
+      bottom: auto; top: calc(100% + 7px); transform: translateX(-50%) translateY(-3px);
+    }
+    body:not(.focus-active) #headerBar #resultsToolbar [data-tip]:hover::after { transform: translateX(-50%) translateY(0); }
+    body:not(.focus-active) #headerBar #resultsToolbar [data-tip]::before {
+      bottom: auto; top: calc(100% + 3px); transform: translateX(-50%) translateY(-3px);
+      border-top-color: transparent; border-bottom-color: #1e293b;
+    }
+    body:not(.focus-active) #headerBar #resultsToolbar [data-tip]:hover::before { transform: translateX(-50%) translateY(0); }
+    .dark body:not(.focus-active) #headerBar #resultsToolbar [data-tip]::before { border-bottom-color: #f1f5f9; }
+  }
+
+  /* ============================================================
+     THANH ĐIỀU KHIỂN ĐỌC — giờ là HÀNG RIÊNG (row 2) ngay dưới hàng
+     logo+theme (row 1), vẫn trong CÙNG <header> nên luôn dính liền mạch
+     khi cuộn. Tách hàng riêng (không còn chia chỗ với logo) để có ĐỦ
+     RỘNG hiển thị ĐẦY ĐỦ nhãn chữ + mọi tuỳ chọn thay vì phải ẩn bớt.
+     ============================================================ */
+  #resultsToolbar { flex-wrap: wrap; row-gap: 8px; }
+  #resultsToolbar .toolbar-btn-label { white-space: nowrap; }
+  #resultsToolbar #playAllBtn,
+  #resultsToolbar #repeatAllBtn,
+  #resultsToolbar #stopAllBtn,
+  #resultsToolbar #focusModeBtn { flex-shrink: 0; }
+
+  /* MOBILE (<640px): thanh điều khiển CỐ ĐỊNH Ở ĐÁY màn hình (bottom bar)
+     — dễ bấm bằng NGÓN CÁI khi đọc 1 tay, không che khuất nội dung đang
+     đọc ở giữa màn hình. Chỉ còn 4 nút THIẾT YẾU (Đọc toàn bộ/Lặp lại/
+     Dừng/Mở rộng); phần còn lại (ẩn-hiện Anh-IPA-Nghĩa, Copy/Tải/In) gom
+     vào popover "Thêm" — xem các phần tử có class "hidden sm:inline-flex"
+     trong HTML (desktop mới hiện, mobile luôn ẩn, không cần CSS riêng). */
+  @media (max-width: 639px) {
+    /* QUAN TRỌNG: #headerBar (cha của resultsToolbar) có backdrop-blur-md
+       — filter trên ancestor sẽ tạo "containing block" mới khiến
+       position:fixed của resultsToolbar bên dưới bị neo SAI vào mép dưới
+       của #headerBar thay vì mép dưới MÀN HÌNH THẬT. Tắt blur riêng ở
+       breakpoint này để fixed-positioning hoạt động đúng như bình thường
+       (resultsToolbar tự có nền đặc + blur riêng của chính nó bù lại). */
+    #headerBar { backdrop-filter: none; background: var(--bg-page); }
+    #resultsToolbar {
+      position: fixed; top: auto; bottom: 0; left: 0; right: 0;
+      border-top: 1px solid rgba(100,116,139,.2); z-index: 20;
+      /* opacity < 1 trên CHÍNH element này (không chỉ background) khiến
+         nội dung cuộn phía sau "lọt qua" nhẹ dù background đã là màu đặc
+         — gây mờ/nhoè chữ nút. Bỏ hẳn opacity, giữ nền ĐẶC 100%. */
+      background: var(--bg-page); backdrop-filter: blur(8px);
+      justify-content: center; flex-wrap: nowrap;
+      padding: 10px 10px; padding-bottom: max(10px, env(safe-area-inset-bottom));
+      gap: 6px;
+      box-shadow: 0 -4px 14px rgba(15,23,42,.08);
+    }
+    #resultsToolbar #playAllBtn,
+    #resultsToolbar #repeatAllBtn,
+    #resultsToolbar #stopAllBtn,
+    #resultsToolbar #focusModeBtn {
+      flex: 1 1 0; justify-content: center; padding-left: .2rem; padding-right: .2rem;
+      white-space: nowrap; overflow: hidden; gap: .25rem !important;
+    }
+    #resultsToolbar #playAllBtn .toolbar-btn-label,
+    #resultsToolbar #repeatAllBtn .toolbar-btn-label,
+    #resultsToolbar #stopAllBtn .toolbar-btn-label,
+    #resultsToolbar #focusModeBtn .toolbar-btn-label {
+      font-size: .66rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    #resultsToolbar #playAllBtn svg, #resultsToolbar #repeatAllBtn svg,
+    #resultsToolbar #stopAllBtn svg, #resultsToolbar #focusModeBtn svg { flex: none; width: 16px; height: 16px; }
+    #resultsToolbar #moreActionsBtn { flex: none; }
+    /* Thanh đã dán xuống ĐÁY màn hình -> popover "Thêm" phải bật MỞ LÊN
+       TRÊN, không thì trồi ra ngoài mép dưới màn hình, không bấm được. */
+    #resultsToolbar #moreActionsMenu {
+      top: auto; bottom: 100%; margin-top: 0; margin-bottom: 8px;
+    }
+  }
+  /* Chế độ tập trung đọc (focus mode) cũng chuyển hẳn #resultsToolbar
+     xuống thanh Ở ĐÁY màn hình (#focusBottomBar) — dù đang ở DESKTOP rộng,
+     popover "Thêm" vẫn phải bật LÊN TRÊN như trên mobile, nếu không sẽ
+     trồi ra ngoài mép dưới màn hình, không bấm được. */
+  body.focus-active #resultsToolbar #moreActionsMenu {
+    top: auto; bottom: 100%; margin-top: 0; margin-bottom: 8px;
+  }
+  /* Icon "Mở rộng" cạnh heading tự ẩn khi ĐANG ở trong focus mode (heading
+     lúc này đã nằm trong overlay, đã có nút "Thoát" riêng ở trên). */
+  body.focus-active #printAreaFocusBtn { display: none; }
+</style>
+</head>
+
+<body class="bg-[var(--bg-page)] text-slate-800 dark:text-slate-100 transition-colors duration-300 antialiased">
+
+<!-- ================================================================
+     HEADER / THANH ĐIỀU HƯỚNG — sticky, gọn, có logo + chuyển theme
+     ================================================================ -->
+<header class="sticky top-0 z-30">
+  <!-- Bọc riêng hàng logo+icon trong 1 div có nền mờ/backdrop-blur — KHÔNG
+       đặt backdrop-blur trực tiếp lên <header> vì nó sẽ tạo "containing
+       block" mới khiến #resultsToolbar (giờ là con của header) bị
+       position:fixed SAI VỊ TRÍ trên mobile (dính vào mép dưới của HEADER
+       thay vì mép dưới MÀN HÌNH THẬT) — lỗi CSS kinh điển khi filter trên
+       ancestor phá vỡ fixed-positioning bình thường của descendant. -->
+  <div id="headerBar" class="border-b border-slate-200/80 dark:border-slate-800 bg-[var(--bg-page)]/90 backdrop-blur-md">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-[var(--accent-600)] dark:bg-[var(--accent-500)] flex items-center justify-center text-white shadow-sm shadow-[var(--accent-600)]/30">
+        <i data-lucide="book-open-text" class="w-5 h-5"></i>
+      </div>
+      <div class="leading-tight">
+        <p class="font-bold text-[15px] text-slate-900 dark:text-white tracking-tight">ReadFluent</p>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 -mt-0.5">Luyện đọc tiếng Anh · IPA · Dịch nghĩa</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <!-- Chọn màu chủ đề website: popover 8 lựa chọn (Indigo mặc định +
+           Hồng/Xanh lá/Xanh dương/Cam/Đỏ/Tím/Pastel) — đổi TOÀN BỘ màu
+           nhấn (nút, viền active, highlight...) qua biến CSS --accent-*,
+           không cần soạn lại từng thành phần riêng. -->
+      <div class="relative">
+        <button id="themePickerBtn" aria-label="Chọn màu chủ đề" data-tip="Màu chủ đề" data-tip-below
+          class="w-9 h-9 rounded-full flex items-center justify-center text-slate-600 dark:text-slate-300 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle-hover)] transition">
+          <i data-lucide="palette" class="w-[18px] h-[18px]"></i>
+        </button>
+        <div id="themePickerMenu" class="hidden absolute right-0 top-full mt-2 w-60 bg-[var(--bg-popover)] rounded-xl shadow-lg ring-1 ring-slate-200 dark:ring-slate-700 p-3 z-30">
+          <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">Màu chủ đề</p>
+          <div id="themeSwatches" class="grid grid-cols-3 gap-3"></div>
+        </div>
+      </div>
+      <button id="themeToggle" aria-label="Chuyển sáng / tối" data-tip="Sáng/Tối" data-tip-below
+        class="w-9 h-9 rounded-full flex items-center justify-center text-slate-600 dark:text-slate-300 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle-hover)] transition">
+        <i data-lucide="moon" class="w-[18px] h-[18px]" id="themeIconMoon"></i>
+        <i data-lucide="sun" class="w-[18px] h-[18px] hidden" id="themeIconSun"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       THANH ĐIỀU KHIỂN ĐỌC — HÀNG RIÊNG (row 2) ngay dưới hàng logo+theme,
+       full chiều rộng header (không còn chia chỗ với logo) nên hiển thị
+       ĐẦY ĐỦ nhãn chữ cho mọi nút trên desktop thay vì ẩn bớt. Trên mobile
+       vẫn gọn thành thanh cố định đáy màn hình (xem CSS + class
+       "hidden sm:inline-flex"). Ẩn ("hidden") cho tới khi xử lý văn bản
+       xong mới hiện (JS toggle "hidden" <-> "flex").
+       ============================================================ -->
+  <div id="resultsToolbar" class="hidden items-center gap-2 border-t border-slate-200/70 dark:border-slate-800/70 max-w-6xl mx-auto px-4 sm:px-6 py-3">
+    <button id="playAllBtn" class="inline-flex items-center gap-2 bg-[var(--accent-600)] hover:bg-[var(--accent-700)] text-white font-semibold text-sm px-5 py-2.5 rounded-xl transition active:scale-95 disabled:opacity-50 disabled:pointer-events-none shadow-sm shadow-[var(--accent-600)]/25">
+      <i data-lucide="play" class="w-[18px] h-[18px]"></i> <span class="toolbar-btn-label"><span class="sm:hidden">Đọc</span><span class="hidden sm:inline">Đọc toàn bộ</span></span>
+    </button>
+    <button id="repeatAllBtn" class="repeat-all-btn inline-flex items-center gap-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle-hover)] text-slate-700 dark:text-slate-200 font-semibold text-sm px-4 py-2.5 rounded-xl transition active:scale-95" aria-label="Lặp lại toàn bộ văn bản liên tục">
+      <i data-lucide="repeat" class="w-[18px] h-[18px]"></i> <span class="toolbar-btn-label">Lặp lại</span>
+    </button>
+    <button id="stopAllBtn" class="inline-flex items-center gap-2 bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-500/20 font-semibold text-sm px-4 py-2.5 rounded-xl transition active:scale-95">
+      <i data-lucide="square" class="w-[18px] h-[18px]"></i> <span class="toolbar-btn-label"><span class="sm:hidden">Dừng</span><span class="hidden sm:inline">Dừng ngay</span></span>
+    </button>
+    <div class="w-px h-7 bg-slate-200 dark:bg-slate-700 mx-1 toolbar-divider hidden sm:block"></div>
+    <!-- Ẩn/hiện riêng dòng Anh gốc, IPA và nghĩa — để tập trung đọc thuần
+         1 trong 3 phần khi cần (vd ẩn Anh để tự nhớ lại, luyện phản xạ đọc
+         hiểu không phụ thuộc bản dịch...), bật lại bất cứ lúc nào mà không
+         cần xử lý lại văn bản. Hiện ĐẦY ĐỦ nhãn chữ trên desktop (≥640px);
+         trên mobile gom vào popover "Thêm" (hàng này chật, ưu tiên 4 nút
+         đọc/lặp/dừng/mở rộng). -->
+    <button id="toggleEnBtn" aria-label="Ẩn/hiện dòng tiếng Anh gốc" data-tip="Ẩn/hiện Anh" class="toggle-view-btn hidden sm:inline-flex items-center gap-1.5 font-medium text-sm px-3 py-2.5 rounded-xl transition active:scale-95">
+      <span class="toggle-view-icon"><i data-lucide="eye" class="w-4 h-4"></i></span> <span class="toolbar-btn-label">Anh</span>
+    </button>
+    <button id="toggleIpaBtn" aria-label="Ẩn/hiện dòng phiên âm IPA" data-tip="Ẩn/hiện IPA" class="toggle-view-btn hidden sm:inline-flex items-center gap-1.5 font-medium text-sm px-3 py-2.5 rounded-xl transition active:scale-95">
+      <span class="toggle-view-icon"><i data-lucide="eye" class="w-4 h-4"></i></span> <span class="toolbar-btn-label">IPA</span>
+    </button>
+    <button id="toggleViBtn" aria-label="Ẩn/hiện dòng nghĩa tiếng Việt" data-tip="Ẩn/hiện Nghĩa" class="toggle-view-btn hidden sm:inline-flex items-center gap-1.5 font-medium text-sm px-3 py-2.5 rounded-xl transition active:scale-95">
+      <span class="toggle-view-icon"><i data-lucide="eye" class="w-4 h-4"></i></span> <span class="toolbar-btn-label">Nghĩa</span>
+    </button>
+    <span id="resultsCount" class="hidden sm:inline text-xs font-medium text-slate-400 dark:text-slate-500 px-1"></span>
+
+    <div class="w-px h-7 bg-slate-200 dark:bg-slate-700 mx-1 toolbar-divider hidden sm:block"></div>
+    <!-- Copy/Tải .txt/In — trên desktop hiện TRỰC TIẾP như icon riêng (đủ
+         chỗ, không cần ẩn), trên mobile vẫn gom vào popover "Thêm" (cùng
+         chức năng, id khác — xem #moreActionsMenu bên dưới). -->
+    <button id="copyAllBtnDesktop" aria-label="Copy toàn bộ văn bản" data-tip="Copy" class="hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-[var(--bg-subtle)] hover:text-slate-700 dark:hover:text-slate-200 transition">
+      <i data-lucide="copy" class="w-4 h-4"></i>
+    </button>
+    <button id="downloadBtnDesktop" aria-label="Tải về dạng .txt" data-tip="Tải .txt" class="hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-[var(--bg-subtle)] hover:text-slate-700 dark:hover:text-slate-200 transition">
+      <i data-lucide="download" class="w-4 h-4"></i>
+    </button>
+    <button id="printBtnDesktop" aria-label="In văn bản" data-tip="In" class="hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-[var(--bg-subtle)] hover:text-slate-700 dark:hover:text-slate-200 transition">
+      <i data-lucide="printer" class="w-4 h-4"></i>
+    </button>
+
+    <div class="flex-1 min-w-[8px]"></div>
+
+    <!-- Toàn màn hình tập trung đọc: ẩn hết sidebar/footer, phóng to nội
+         dung, giữ nút Đọc/Lặp/Dừng cố định Ở DƯỚI để dễ bấm khi đang cuộn
+         đọc đoạn dài mà không cần cuộn lên đầu trang. Icon+nhãn chữ ĐỔI
+         ĐỘNG theo trạng thái (focus/"Tập trung" <-> x/"Thoát tập trung")
+         qua hàm updateFocusModeButtonUI() — cùng 1 nút xử lý cả vào/ra. -->
+    <button id="focusModeBtn" aria-label="Mở chế độ tập trung đọc toàn màn hình" data-tip="Tập trung" class="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle-hover)] font-semibold text-sm px-3.5 py-2.5 rounded-xl transition active:scale-95">
+      <span id="focusModeIconWrap" class="icon-wrap inline-flex"><i data-lucide="focus" class="w-4 h-4"></i></span>
+      <span id="focusModeLabel" class="toolbar-btn-label"><span id="focusModeLabelMobile" class="sm:hidden">Tập trung</span><span id="focusModeLabelDesktop" class="hidden sm:inline">Tập trung</span></span>
+    </button>
+
+    <!-- MOBILE ONLY: gom ẩn/hiện Anh-IPA-Nghĩa + Copy/Tải/In (đã có bản
+         riêng trên desktop ở trên) vào 1 popover duy nhất, vì thanh đáy
+         mobile chỉ còn chỗ cho 4 nút thiết yếu. -->
+    <div class="relative sm:hidden">
+      <button id="moreActionsBtn" aria-label="Thêm thao tác: ẩn/hiện, copy, tải, in" data-tip="Thêm" class="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400 hover:bg-[var(--bg-subtle)] font-medium text-sm px-2.5 py-2.5 rounded-xl transition active:scale-95">
+        <i data-lucide="more-horizontal" class="w-[18px] h-[18px]"></i>
+      </button>
+      <div id="moreActionsMenu" class="hidden absolute right-0 top-full mt-1.5 w-52 bg-[var(--bg-popover)] rounded-xl shadow-lg ring-1 ring-slate-200 dark:ring-slate-700 py-1.5 z-30">
+        <!-- Bản sao của 3 nút ẩn/hiện Anh/IPA/Nghĩa — chỉ dùng trên mobile
+             (desktop đã có nút riêng ở trên). Text tự cập nhật theo trạng
+             thái hiện tại qua syncMenuToggleLabels(). -->
+        <button id="toggleEnMenuBtn" class="w-full flex items-center gap-2 text-left text-sm text-slate-600 dark:text-slate-300 hover:bg-[var(--bg-subtle-hover)] px-3 py-2 transition">
+          <span class="menu-toggle-icon"><i data-lucide="eye" class="w-4 h-4"></i></span> <span class="menu-toggle-label">Ẩn tiếng Anh</span>
+        </button>
+        <button id="toggleIpaMenuBtn" class="w-full flex items-center gap-2 text-left text-sm text-slate-600 dark:text-slate-300 hover:bg-[var(--bg-subtle-hover)] px-3 py-2 transition">
+          <span class="menu-toggle-icon"><i data-lucide="eye" class="w-4 h-4"></i></span> <span class="menu-toggle-label">Ẩn IPA</span>
+        </button>
+        <button id="toggleViMenuBtn" class="w-full flex items-center gap-2 text-left text-sm text-slate-600 dark:text-slate-300 hover:bg-[var(--bg-subtle-hover)] px-3 py-2 transition">
+          <span class="menu-toggle-icon"><i data-lucide="eye" class="w-4 h-4"></i></span> <span class="menu-toggle-label">Ẩn nghĩa Việt</span>
+        </button>
+        <div class="h-px bg-slate-200 dark:bg-slate-700 my-1"></div>
+        <button id="copyAllBtn" class="w-full flex items-center gap-2 text-left text-sm text-slate-600 dark:text-slate-300 hover:bg-[var(--bg-subtle-hover)] px-3 py-2 transition">
+          <i data-lucide="copy" class="w-4 h-4"></i> Copy
+        </button>
+        <button id="downloadBtn" class="w-full flex items-center gap-2 text-left text-sm text-slate-600 dark:text-slate-300 hover:bg-[var(--bg-subtle-hover)] px-3 py-2 transition">
+          <i data-lucide="download" class="w-4 h-4"></i> Tải .txt
+        </button>
+        <button id="printBtn" class="w-full flex items-center gap-2 text-left text-sm text-slate-600 dark:text-slate-300 hover:bg-[var(--bg-subtle-hover)] px-3 py-2 transition">
+          <i data-lucide="printer" class="w-4 h-4"></i> In
+        </button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+
+  <!-- ============================================================
+       KHU VỰC NHẬP VĂN BẢN
+       ============================================================ -->
+  <section id="inputCard" class="bg-[var(--bg-card)] rounded-2xl card-elevated ring-1 ring-slate-200 dark:ring-slate-800 p-5 sm:p-7">
+    <!-- Thanh tóm tắt khi khung nhập đã THU GỌN (sau khi xử lý xong) — giúp
+         phần văn bản/IPA/nghĩa bên dưới là trọng tâm màn hình, đỡ phải cuộn
+         qua cả khối nhập liệu + thiết lập mỗi lần muốn đọc. Bấm "Sửa văn bản"
+         để mở lại đầy đủ bất cứ lúc nào. -->
+    <div id="inputCardSummary" class="hidden items-center justify-between gap-3">
+      <div class="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400 min-w-0">
+        <i data-lucide="file-text" class="w-4 h-4 text-[var(--accent-400)] flex-none"></i>
+        <span id="inputCardSummaryText" class="truncate"></span>
+      </div>
+      <button id="expandInputBtn" class="inline-flex items-center gap-1.5 text-[var(--accent-600)] dark:text-[var(--accent-400)] font-medium text-sm px-3 py-1.5 rounded-lg hover:bg-[var(--accent-50)] dark:hover:bg-[var(--accent-500)]/10 flex-none transition">
+        <i data-lucide="pencil-line" class="w-3.5 h-3.5"></i> Sửa văn bản
+      </button>
+    </div>
+
+    <div id="inputCardBody">
+    <label for="inputText" class="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3">
+      <i data-lucide="file-text" class="w-4 h-4 text-[var(--accent-500)]"></i>
+      Dán hoặc gõ đoạn văn tiếng Anh
+    </label>
+    <textarea id="inputText" rows="7"
+      class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-[var(--bg-subtle)] text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 px-4 py-3.5 text-[1.05rem] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[var(--accent-500)]/60 focus:border-[var(--accent-400)] transition resize-y"
+      placeholder="Ví dụ:
+The quick brown fox jumps over the lazy dog. It was a sunny day.
+
+Many people enjoy reading in their free time. It helps them relax and learn new things.
+
+(Mẹo: để trống 1 dòng giữa các đoạn để app nghỉ lâu hơn khi đọc toàn bộ.)"></textarea>
+
+    <!-- ============================================================
+         CẤU HÌNH ĐỌC: tốc độ + pause — đặt NGAY DƯỚI ô nhập văn bản vì
+         đây là thiết lập liên quan trực tiếp đến nội dung vừa dán vào,
+         người dùng nên thấy và chỉnh trước khi bấm xử lý/nghe đọc.
+         ============================================================ -->
+    <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
+      <div>
+        <div class="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
+          <span class="flex items-center gap-1.5"><i data-lucide="gauge" class="w-3.5 h-3.5"></i> Tốc độ đọc</span>
+          <span id="rateValue" class="text-[var(--accent-600)] dark:text-[var(--accent-400)] font-mono">1.0×</span>
+        </div>
+        <input type="range" id="rateInput" min="0.3" max="2.5" step="0.1" value="1.0" class="w-full">
+      </div>
+      <div>
+        <div class="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
+          <span class="flex items-center gap-1.5"><i data-lucide="pause" class="w-3.5 h-3.5"></i> Nghỉ giữa câu</span>
+          <span id="sentencePauseValue" class="text-[var(--accent-600)] dark:text-[var(--accent-400)] font-mono">0.4s</span>
+        </div>
+        <input type="range" id="sentencePauseInput" min="0" max="5" step="0.1" value="0.4" class="w-full">
+      </div>
+      <div>
+        <div class="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
+          <span class="flex items-center gap-1.5"><i data-lucide="pause-octagon" class="w-3.5 h-3.5"></i> Nghỉ giữa đoạn</span>
+          <span id="paragraphPauseValue" class="text-[var(--accent-600)] dark:text-[var(--accent-400)] font-mono">1.2s</span>
+        </div>
+        <input type="range" id="paragraphPauseInput" min="0" max="8" step="0.1" value="1.2" class="w-full">
+      </div>
+      <div>
+        <div class="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
+          <span class="flex items-center gap-1.5"><i data-lucide="mic" class="w-3.5 h-3.5"></i> Giọng đọc</span>
+        </div>
+        <!-- Dropdown TUỲ CHỈNH thay cho <select> gốc của trình duyệt (danh
+             sách giọng hệ thống dài, giao diện native xấu/không style được)
+             — mỗi giọng hiện thành 1 dòng đẹp có dấu tick khi đang chọn +
+             nút 🔊 nghe thử nhanh ngay trong danh sách, không cần chọn rồi
+             mới biết giọng đó nghe thế nào. -->
+        <div class="relative">
+          <button id="voiceSelectBtn" type="button" class="w-full flex items-center justify-between gap-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle-hover)] text-slate-700 dark:text-slate-200 text-sm font-medium rounded-lg pl-3 pr-2.5 py-1.5 transition focus:outline-none focus:ring-2 focus:ring-[var(--accent-500)]">
+            <span id="voiceSelectLabel" class="truncate">Mặc định hệ thống</span>
+            <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 flex-none"></i>
+          </button>
+          <div id="voiceSelectMenu" class="hidden absolute left-0 right-0 sm:w-80 top-full mt-1.5 bg-[var(--bg-popover)] rounded-xl shadow-lg ring-1 ring-slate-200 dark:ring-slate-700 py-1.5 z-30 max-h-72 overflow-y-auto"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================================================
+         HÀNG NÚT HÀNH ĐỘNG — gọn nhẹ, 2 tuỳ chọn hiển thị phụ (số câu/khối,
+         cỡ chữ) thu nhỏ lại thành icon-only + popover vì ít dùng hơn, không
+         cần chiếm nhiều diện tích ngang hàng với nút chính "Xử lý văn bản".
+         ============================================================ -->
+    <div class="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
+      <button id="processBtn" class="relative inline-flex items-center gap-1.5 bg-[var(--accent-600)] hover:bg-[var(--accent-700)] text-white font-semibold text-sm px-4 py-2.5 rounded-xl shadow-sm shadow-[var(--accent-600)]/25 transition active:scale-95">
+        <i data-lucide="sparkles" class="w-4 h-4"></i> <span id="processBtnLabel">Xử lý văn bản</span>
+      </button>
+      <div class="relative inline-flex items-center gap-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle-hover)] text-slate-700 dark:text-slate-200 font-medium text-sm pl-3.5 pr-7 py-2.5 rounded-xl transition">
+        <i data-lucide="file-plus-2" class="w-4 h-4 flex-none"></i>
+        <select id="sampleSelect" class="appearance-none bg-transparent border-0 text-sm font-medium focus:outline-none focus:ring-0 cursor-pointer max-w-[110px]">
+          <option value="" selected>Bài mẫu...</option>
+          <option value="1">Bài mẫu 1</option>
+          <option value="2">Bài mẫu 2</option>
+          <option value="3">Bài mẫu 3</option>
+          <option value="4">Bài mẫu 4</option>
+          <option value="5">Bài mẫu 5</option>
+          <option value="6">Bài mẫu 6</option>
+          <option value="7">Bài mẫu 7</option>
+          <option value="8">Bài mẫu 8</option>
+        </select>
+        <i data-lucide="chevron-down" class="w-3.5 h-3.5 absolute right-2.5 pointer-events-none text-slate-400"></i>
+      </div>
+      <button id="clearBtn" class="inline-flex items-center gap-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 font-medium text-sm px-3.5 py-2.5 rounded-xl transition active:scale-95">
+        <i data-lucide="trash-2" class="w-4 h-4"></i> Xoá hết
+      </button>
+
+      <div class="flex-1"></div>
+
+      <!-- "Số câu/khối" + "Cỡ chữ" — thu nhỏ lại, chỉ icon + segmented control
+           ngắn gọn (bỏ nhãn chữ dài), vì đây là tuỳ chọn phụ ít dùng. -->
+      <div class="flex items-center gap-1 bg-[var(--bg-subtle)] rounded-lg px-1.5 py-1" aria-label="Số câu gộp mỗi khối hiển thị">
+        <i data-lucide="split" class="w-3.5 h-3.5 text-slate-400 flex-none ml-0.5"></i>
+        <div id="groupSizeToggle" class="inline-flex rounded-md bg-[var(--bg-card)] p-0.5 ring-1 ring-slate-200 dark:ring-slate-700">
+          <button type="button" class="group-size-btn" data-size="1" aria-label="1 câu mỗi khối" data-tip="1 câu/khối">1</button>
+          <button type="button" class="group-size-btn" data-size="2" aria-label="2 câu mỗi khối" data-tip="2 câu/khối">2</button>
+          <button type="button" class="group-size-btn" data-size="3" aria-label="3 câu mỗi khối" data-tip="3 câu/khối">3</button>
+          <button type="button" class="group-size-btn" data-size="4" aria-label="4 câu mỗi khối" data-tip="4 câu/khối">4</button>
+        </div>
+      </div>
+      <div class="flex items-center gap-1 bg-[var(--bg-subtle)] rounded-lg px-1.5 py-1" aria-label="Cỡ chữ hiển thị">
+        <i data-lucide="case-sensitive" class="w-3.5 h-3.5 text-slate-400 flex-none ml-0.5"></i>
+        <div id="fontScaleToggle" class="inline-flex rounded-md bg-[var(--bg-card)] p-0.5 ring-1 ring-slate-200 dark:ring-slate-700">
+          <button type="button" class="font-scale-btn" data-scale="0.9" style="font-size:.68rem" aria-label="Nhỏ" data-tip="Nhỏ">A</button>
+          <button type="button" class="font-scale-btn" data-scale="1" style="font-size:.8rem" aria-label="Vừa" data-tip="Vừa">A</button>
+          <button type="button" class="font-scale-btn" data-scale="1.2" style="font-size:.94rem" aria-label="Lớn" data-tip="Lớn">A</button>
+          <button type="button" class="font-scale-btn" data-scale="1.4" style="font-size:1.08rem" aria-label="Rất lớn" data-tip="Rất lớn">A</button>
+        </div>
+      </div>
+    </div>
+
+    <p id="status" class="text-sm text-[var(--accent-600)] dark:text-[var(--accent-400)] mt-3 min-h-[20px] flex items-center gap-2 flex-wrap"></p>
+    </div>
+  </section>
+
+  <!-- ============================================================
+       KHU VỰC VĂN BẢN CHÍNH — mỗi TỪ xếp chồng 3 dòng: Anh → IPA → Việt.
+       Khi đọc, cả 3 phần của từ đang đọc được active cùng lúc.
+       ============================================================ -->
+  <section id="printArea" class="hidden bg-[var(--bg-card)] rounded-2xl card-elevated ring-1 ring-slate-200 dark:ring-slate-800 p-5 sm:p-8">
+    <h2 class="flex items-center justify-between gap-2 text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-5">
+      <span class="flex items-center gap-2 min-w-0">
+        <i data-lucide="align-left" class="w-3.5 h-3.5 flex-none"></i>
+        <span class="truncate">
+          <span class="sm:hidden">Văn bản · IPA · Việt</span>
+          <span class="hidden sm:inline">Văn bản · IPA · Dịch nghĩa (theo từng từ)</span>
+        </span>
+      </span>
+      <!-- Lối tắt vào "Chế độ tập trung đọc" ngay sát nội dung — dễ thấy
+           và dễ bấm hơn là phải tìm icon trên thanh header xa phía trên.
+           Icon TO + có chữ rõ ràng ("Tập trung") để không ai phải đoán.
+           Tự ẩn khi ĐANG ở trong focus mode (lúc đó heading này đã được
+           CHUYỂN vào overlay, và overlay có nút "Thoát" riêng rồi, không
+           cần icon này nữa — xem CSS "body.focus-active #printAreaFocusBtn"). -->
+      <button id="printAreaFocusBtn" aria-label="Mở chế độ tập trung đọc toàn màn hình" data-tip="Tập trung" class="flex-none normal-case tracking-normal inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle-hover)] font-semibold text-xs transition">
+        <i data-lucide="focus" class="w-4 h-4"></i> Tập trung
+      </button>
+    </h2>
+    <div id="fullTextBlock"></div>
+  </section>
+
+</main>
+
+<!-- ============================================================
+     OVERLAY TOÀN MÀN HÌNH TẬP TRUNG ĐỌC — khi bật: #printArea (văn bản)
+     được CHUYỂN (không phải sao chép, giữ nguyên toàn bộ listener/trạng
+     thái) vào đây, ẩn hết header/footer/sidebar; thanh Đọc/Lặp/Dừng cũng
+     được chuyển XUỐNG DƯỚI (cố định đáy màn hình) để luôn trong tầm tay dù
+     đang cuộn đọc đoạn nào. Bấm "Thoát" hoặc phím Esc để trở lại bình thường.
+     ============================================================ -->
+<div id="focusOverlay" class="hidden fixed inset-0 z-50 bg-[var(--bg-page)] flex-col">
+  <div class="flex items-center justify-between px-4 sm:px-6 py-3 bg-[var(--bg-card)] ring-1 ring-slate-200 dark:ring-slate-800 flex-none">
+    <span id="focusHeaderLabel" class="flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
+      <i data-lucide="focus" class="w-4 h-4 text-[var(--accent-500)]"></i> Chế độ tập trung đọc
+    </span>
+    <div class="flex items-center gap-2">
+      <!-- Hiệu ứng "zoom" (phóng to + căn giữa câu đang đọc) ĐÔI LÚC gây rối
+           mắt với vài người -> cho phép tắt riêng ngay trong lúc vẫn ở chế
+           độ tập trung toàn màn hình, không cần thoát hẳn ra ngoài. Dùng
+           chung style .toggle-view-btn (is-off = đang TẮT) cho nhất quán
+           với các nút ẩn/hiện Anh-IPA-Việt đã có. -->
+      <button id="spotlightZoomBtn" class="toggle-view-btn inline-flex items-center gap-1.5 font-medium text-sm px-3 py-2 rounded-xl transition active:scale-95" aria-label="Bật/tắt hiệu ứng phóng to và căn giữa câu đang đọc" data-tip="Hiệu ứng zoom">
+        <span class="toggle-view-icon"><i data-lucide="sparkles" class="w-4 h-4"></i></span> <span class="hidden sm:inline">Hiệu ứng zoom</span>
+      </button>
+      <button id="exitFocusModeBtn" class="inline-flex items-center gap-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle-hover)] text-slate-700 dark:text-slate-200 font-medium text-sm px-3.5 py-2 rounded-xl transition active:scale-95" aria-label="Thoát toàn màn hình (hoặc bấm Esc)">
+        <i data-lucide="minimize" class="w-4 h-4"></i> Thoát
+      </button>
+    </div>
+  </div>
+  <div id="focusContentArea" class="flex-1 overflow-y-auto px-4 sm:px-6 py-6 max-w-6xl w-full mx-auto"></div>
+  <!-- Thanh Đọc/Lặp/Dừng — CỐ ĐỊNH Ở ĐÁY, chính là #resultsToolbar được
+       chuyển xuống đây nguyên vẹn (không tạo bản sao) khi vào chế độ này. -->
+  <div id="focusBottomBar" class="flex-none bg-[var(--bg-card)] ring-1 ring-slate-200 dark:ring-slate-800 px-3 py-2.5 flex flex-wrap items-center justify-center gap-2"></div>
+</div>
+
+<!-- ================================================================
+     POPOVER CHI TIẾT TỪ — bấm icon "i" cạnh bất kỳ ô-từ nào để mở, hiện
+     ĐẦY ĐỦ: Anh gốc + IPA + TOÀN BỘ nghĩa tiếng Việt (không rút gọn như
+     hiển thị mặc định trong ô). Dùng CHUNG 1 phần tử duy nhất cho cả
+     trang (không tạo riêng mỗi ô-từ) để không phình to DOM với văn bản
+     dài; định vị lại bằng JS mỗi lần mở, bám theo ô-từ vừa bấm.
+     ================================================================ -->
+<div id="wordDetailPopover" class="hidden fixed z-50 w-64 max-w-[88vw] bg-[var(--bg-popover)] rounded-xl shadow-xl ring-1 ring-slate-200 dark:ring-slate-700 p-4">
+  <button id="wordDetailCloseBtn" aria-label="Đóng" class="absolute top-2 right-2 w-6 h-6 rounded-full flex items-center justify-center text-slate-400 hover:bg-[var(--bg-subtle)] hover:text-slate-600 dark:hover:text-slate-200 transition">
+    <i data-lucide="x" class="w-3.5 h-3.5"></i>
+  </button>
+  <p id="wordDetailEn" class="font-extrabold text-lg text-slate-900 dark:text-white pr-5"></p>
+  <p id="wordDetailIpa" class="font-mono font-bold text-[var(--accent-600)] dark:text-[var(--accent-300)] text-sm mt-1"></p>
+  <p id="wordDetailVi" class="text-slate-700 dark:text-slate-200 text-sm mt-2 leading-relaxed"></p>
+</div>
+
+
+<script>
+/* ======================================================================
+   READFLUENT - toàn bộ logic chạy phía client (không backend)
+   ====================================================================== */
+(function () {
+  "use strict";
+
+  // ----------------------------------------------------------------------
+  // 1. DOM refs
+  // ----------------------------------------------------------------------
+  const inputText          = document.getElementById("inputText");
+  const processBtn         = document.getElementById("processBtn");
+  const processBtnLabel    = document.getElementById("processBtnLabel");
+  const sampleSelectEl     = document.getElementById("sampleSelect");
+  const clearBtn            = document.getElementById("clearBtn");
+  const groupSizeToggleEl   = document.getElementById("groupSizeToggle");
+  const fontScaleToggleEl   = document.getElementById("fontScaleToggle");
+  const rateInput           = document.getElementById("rateInput");
+  const sentencePauseInput  = document.getElementById("sentencePauseInput");
+  const paragraphPauseInput = document.getElementById("paragraphPauseInput");
+  const rateValue           = document.getElementById("rateValue");
+  const sentencePauseValue  = document.getElementById("sentencePauseValue");
+  const paragraphPauseValue = document.getElementById("paragraphPauseValue");
+  const themeToggleBtn      = document.getElementById("themeToggle");
+  const statusEl            = document.getElementById("status");
+  const warningBanner       = document.getElementById("warningBanner");
+  const warningBannerText   = document.getElementById("warningBannerText");
+
+  const inputCardSummary     = document.getElementById("inputCardSummary");
+  const inputCardSummaryText = document.getElementById("inputCardSummaryText");
+  const inputCardBody        = document.getElementById("inputCardBody");
+  const expandInputBtn       = document.getElementById("expandInputBtn");
+  const toggleEnBtn          = document.getElementById("toggleEnBtn");
+  const toggleIpaBtn         = document.getElementById("toggleIpaBtn");
+  const toggleViBtn          = document.getElementById("toggleViBtn");
+
+  const fullTextBlock       = document.getElementById("fullTextBlock");
+
+  const resultsToolbar      = document.getElementById("resultsToolbar");
+  const resultsCountEl      = document.getElementById("resultsCount");
+  const playAllBtn          = document.getElementById("playAllBtn");
+  const repeatAllBtn        = document.getElementById("repeatAllBtn");
+  const stopAllBtn          = document.getElementById("stopAllBtn");
+  const copyAllBtn          = document.getElementById("copyAllBtn");
+  const downloadBtn         = document.getElementById("downloadBtn");
+  const printBtn            = document.getElementById("printBtn");
+  const copyAllBtnDesktop   = document.getElementById("copyAllBtnDesktop");
+  const downloadBtnDesktop  = document.getElementById("downloadBtnDesktop");
+  const printBtnDesktop     = document.getElementById("printBtnDesktop");
+  const moreActionsBtn      = document.getElementById("moreActionsBtn");
+  const moreActionsMenu     = document.getElementById("moreActionsMenu");
+  const focusModeBtn        = document.getElementById("focusModeBtn");
+  const printAreaFocusBtn   = document.getElementById("printAreaFocusBtn");
+  const exitFocusModeBtn    = document.getElementById("exitFocusModeBtn");
+  const focusOverlay        = document.getElementById("focusOverlay");
+  const focusContentArea    = document.getElementById("focusContentArea");
+  const focusBottomBar      = document.getElementById("focusBottomBar");
+  const printArea           = document.getElementById("printArea");
+  const wordDetailPopover   = document.getElementById("wordDetailPopover");
+  const wordDetailEn        = document.getElementById("wordDetailEn");
+  const wordDetailIpa       = document.getElementById("wordDetailIpa");
+  const wordDetailVi        = document.getElementById("wordDetailVi");
+  const wordDetailCloseBtn  = document.getElementById("wordDetailCloseBtn");
+  const voiceSelectBtn      = document.getElementById("voiceSelectBtn");
+  const voiceSelectLabel    = document.getElementById("voiceSelectLabel");
+  const voiceSelectMenu     = document.getElementById("voiceSelectMenu");
+
+  let selectedVoiceName = "";          // tên giọng đọc người dùng chọn ("" = để hệ thống tự chọn mặc định)
+  let isFocusMode = false;             // đang ở chế độ toàn màn hình tập trung đọc?
+  let spotlightZoomActive = true;      // trong chế độ tập trung: có BẬT hiệu ứng phóng to + căn giữa câu đang đọc không? (đôi lúc người dùng thấy rối mắt, có thể tắt riêng — không cần thoát hẳn chế độ tập trung)
+  const spotlightZoomBtn = document.getElementById("spotlightZoomBtn");
+
+  const ipaCache = new Map();          // cache IPA theo từ để đỡ gọi API lại
+  const viCache  = new Map();          // cache nghĩa tiếng Việt theo từ
+  let ipaNetworkDown = false;          // "cầu dao": mạng tới API IPA dự phòng có đang bị chặn/mất kết nối không
+  let translateNetworkDown = false;    // "cầu dao": mạng tới Google Translate có đang bị chặn/mất kết nối không
+  let groupSize = 1;                   // số câu gộp / khối — mặc định 1 (từng câu)
+  let fontScaleValue = 1;              // cỡ chữ hiện tại (0.9/1/1.2/1.4)
+  let showEn = true;                   // có hiện dòng tiếng Anh gốc không
+  let showIpa = true;                  // có hiện dòng IPA trong văn bản không
+  let showVi = true;                   // có hiện dòng nghĩa tiếng Việt không
+  let currentItems = [];               // danh sách câu/đoạn đã xử lý
+  let allWordCells = [];               // phẳng hoá TẤT CẢ word-cell (để đếm cảnh báo)
+  let allNumberCells = [];              // phẳng hoá TẤT CẢ ô số (1, 21st, 2024...)
+  let isPlayingAll = false;            // đang chạy "Đọc toàn bộ"?
+  let playAllCancelled = false;        // cờ để dừng ngay giữa chừng
+  let repeatAllActive = false;         // đang BẬT lặp lại toàn bộ văn bản liên tục?
+  // "Thế hệ" phát âm — mỗi lần bắt đầu 1 lượt đọc mới (playAllFrom) đều tự
+  // tăng số này lên. Lượt đọc CŨ so sánh số đã lưu lúc nó bắt đầu với số
+  // HIỆN TẠI; nếu khác nghĩa là đã có lượt MỚI hơn chen vào -> tự dừng ngay.
+  // Khác với cờ playAllCancelled dùng chung (có thể bị lượt mới VÔ TÌNH ghi
+  // đè về false trước khi lượt cũ kịp đọc cờ đó, gây đọc chồng 2 lượt cùng
+  // lúc — lỗi thực tế đã gặp), số thế hệ CHỈ TĂNG, không bao giờ bị "reset"
+  // nhầm nên luôn phát hiện đúng lượt nào đã lỗi thời.
+  let playGeneration = 0;
+  let pendingSleepResolve = null;      // resolver của khoảng nghỉ đang chờ
+  let pendingSleepTimer = null;        // timer id của khoảng nghỉ đang chờ
+
+  // Bài mẫu dài, chia thành nhiều phần theo cấu trúc bài viết gốc
+  // (How to Fix Your Entire Life in 1 Day) để luyện đọc từng đoạn vừa sức.
+  const SAMPLE_TEXTS = [
+    "How to fix your entire life in 1 day\nIf you're anything like me, you think new years resolutions are stupid.\nBecause most people go about changing their lives in the completely wrong way. They create these resolutions because everyone else does – we create a superficial meaning out of status games – but they don’t meet the requirements for true change, which goes a lot deeper than convincing yourself you’re going to be more disciplined or productive this year.\nIf you're one of these people, I'm not here to talk down on you (I tend to be a bit harsh in my writing). I’ve quit 10x more goals than I’ve achieved. I think that should be the case for most people. But the fact that people try to change their lives and utterly fail almost every time holds true.\nHowever, as much as I think new years resolutions are stupid, it’s always wise to reflect on the life you hate so you can launch yourself toward something that much better, as we will discuss.\nSo whether you want to start the business, transform your body, or take the risk toward a more meaningful life without quitting after 2 weeks, I want to share 7 ideas you probably haven’t heard before on behavior change, psychology, and productivity so you can do just that in 2026.\nThis will be comprehensive.\nThis isn’t one of those letters that you read through and forget about.\nThis is something you will want to bookmark, take notes on, and set aside time to think about.\nThe protocol at the end (to dig deep into your psyche and uncover what you truly want in life) will take about a full day to complete, with effects that last far longer than that.\nLet’s begin.",
+    "I – You aren’t where you want to be because you aren’t the person who would be there\nWhen it comes to setting big goals, people tend to focus on one of the two requirements for success:\n1. Changing your actions to make progress toward the goal (least important, second order)\n2. Changing who you are so that your behavior naturally follows (most important, first order)\nMost people set a surface-level goal, hype themselves up to remain disciplined for the first few weeks, then go back to their old ways without much struggle, because they were trying to build a great life on a rotting foundation.\nIf this doesn’t make sense, let’s run through an example.\nThink of somebody successful. It can be a bodybuilder with a great physique, a founder/CEO worth hundreds of millions, or a charismatic dude who can chat up a group without a shred of anxiety entering his mind.\nDo you think the bodybuilder has to grind to eat healthy? Does the CEO have to discipline themselves to show up and lead the team? To you, it may seem like that on the surface, but the truth is that they can’t see themselves living any other way. The bodybuilder has to grind to eat unhealthily. The CEO has to force themself to lie in bed past their alarm clock, and they hate every second of it.\nTo some people, my own lifestyle seems a bit extreme and disciplined. To me, it’s natural, and I don’t say that to contrast it with any other kind of lifestyle. I simply enjoy living this way. When my mom tells me that I should take a break, go out, and have some fun I hold my tongue from telling her, if I weren’t having fun, why would I be doing what I’m doing?\nThis next sentence may sound simple, but it is baffling how many people don't get it.\nIf you want a specific outcome in life, you must have the lifestyle that creates that outcome long before you reach it.\nIf someone says they want to lose 30 pounds, I often don’t believe them. Not because I don’t think they are capable, but because there are too many times when that same person says, I can’t wait until I'm done losing weight so I can start to enjoy life again. I hate to break it to you, but if you don’t adopt the lifestyle that led to you losing the weight, for life, and find a reason with a higher gravitational pull than the one tying you to your previous ways, then you will go straight back to where you started, and you can unhappily say that you wasted the resource you will never get back: time.\nWhen you truly change yourself, all of your habits that don’t move the needle toward your goal become disgusting, because you have a deep and profound awareness of what kind of life those actions compound into. You are okay with your current standards because you are not fully aware of what they are or what they lead to. We will discuss how to uncover this, but we need to build up to that.\nYou say you want to change. You say you want to become financially free and get healthy, but your actions show otherwise for a reason. And it goes a lot deeper than you think.",
+    "II – You aren’t where you want to be because you don’t want to be there\nIf you want to change who you are, you must understand how the mind works so that you can start to reprogram it.\nThe first step to understanding the mind is to understand that all behavior is goal-oriented. It's teleological. When you think about it, this is kinda obvious, but when we dig into it, most people don’t want to hear it.\nYou take a step forward because you want to reach a certain location.\nYou scratch your nose because you want to make the itch go away.\nThose ones are clear, but most of the time, your goals are unconscious. You may not realize that when you sit on the couch in the middle of the day, you are trying to burn time before your next responsibility, as one simple example.\nOn an even more unconscious and complex level, you pursue goals that can harm you, but you justify your actions in a way that is socially acceptable and doesn’t make you seem like a loser.\nAs an example, if you can’t stop procrastinating your work, you may justify it with the fact that you lack discipline, but in reality, you are attempting to achieve a goal like you always are. In this case, that goal could be to protect yourself from the judgment that comes from finishing and sharing your work.\nIf you say you want to quit your dead-end job, but stay in it without any real reason, you may start to think you don’t have enough courage, or that you were never really a risk taker, but the truth is that you are pursuing the goal of safety, predictability, and an excuse to not look like a failure to everyone else in your life who sees working a dead-end job as a sign of success.\nThe lesson here is that real change requires changing your goals.\nI don’t mean setting some surface-level goal because the act of doing that serves an unconscious goal that is actually harming you. I mean changing your point of view. Because that’s what a goal is. A goal is a projection into the future that acts as a lens of perception which allows you to notice information, ideas, and resources that aid in you achieving that goal.\nNow let’s dig a bit deeper, because if you don’t understand this, it only becomes more difficult to get out.",
+    "III – You aren’t where you want to be because you’re afraid to be there\nThe important thing for you to remember is that it does not matter in the least how you got the idea or where it came from. You may never have met a professional hypnotist. You may never have been formally hypnotized. But if you have accepted an idea, and further, if you are firmly convinced that idea is true, it has the same power over you as the hypnotist’s words have over the hypnotized subject.\nHere’s how you’ve become who you are today, and how you will become who you will be tomorrow. This is the anatomy of identity:\n1. You want to achieve a goal\n2. You perceive reality through the lens of that goal\n3. You only notice important information and ideas that allows you to achieve that goal\n4. You act toward that goal and receive feedback that you are progressing toward it\n5. You repeat that behavior until it becomes automatic and unconscious\n6. That behavior becomes a part of who you think you are\n7. You defend your identity to maintain psychological consistency\n8. Your identity shapes new goals, restarting the cycle\nThe unfortunate reality is that you must break the cycle between steps six and seven, but this process starts when you are a child.\nYou have the goal of survival.\nYou are dependent on your parents to teach you how to survive. You had to conform. And since the way most people teach is through reward and punishment, unless you adopt their beliefs and values, you will be punished. You don’t actually think for yourself until you see through this.\nBut your parents have also gone through this process throughout their entire lives. Your parents, unless they broke the pattern themselves, were conditioned by the culturally accepted ideas of success from the Industrial age. They also carry the best and worst conditioning from their parents and their parents’ parents.\nWhen your body feels threatened, you go into fight or flight.\nWhen your identity feels threatened, the same thing happens.\nIf you are heavily identified with a political ideology, you will feel threatened when someone challenges your beliefs. You literally feel the stress. Since most people don’t analyze their emotions for truth, you tend to get stuck in echo chambers and double down on claims that harm yourself and others.",
+    "IV – The life you want lies within a specific level of mind\nThe mind evolves through predictable stages over time.\nWhen you’re born, you’re like a little survival sponge that absorbs whatever beliefs you can so that you can feel safe and secure. And if you don’t be careful, your mind may crystalize and it may make it difficult to live a meaningful life.\nThis has been documented enough in models like Maslow’s Hierarchy, Greuter’s stages of ego development, Spiral Dynamics, and Integral Theory, each building off of one another.\n1. Impulsive: No separation between impulse and action. A toddler hits when angry because the feeling and the behavior are the same thing.\n2. Self-Protective: The world is dangerous and you learn to look out for yourself.\n3. Conformist: You are your group and its rules feel like reality itself.\n4. Self-Aware: You notice you have an inner life that doesn’t match the exterior.\n5. Conscientious: You build your own system of principles and hold yourself accountable to them.\n6. Individualist: You see that your principles were shaped by context and start holding them more loosely.\n7. Strategist: You work with systems while aware of your own involvement in them.\n8. Construct-Aware: You see all frameworks, including your identity, as useful fictions.\n9. Unitive: Separation between self and life dissolves.\nFor most people reading this, you would hover between four and eight, which is a huge gap. The good thing is, it doesn’t really matter what stage you are in, because moving through any of them follows a pattern.",
+    "V – Intelligence is the ability to get what you want out of life\nThere is a formula for success.\nOne ingredient is agency.\nOne ingredient is opportunity.\nThe last ingredient is intelligence.\nIf you have high agency but low opportunity, it doesn’t matter how likely you are to act toward a goal, because it isn’t a goal that will bear much fruit.\nIf you have opportunity and agency but low intelligence, then you will never be fully able to benefit from that opportunity.\nCybernetics comes from the greek word kybernetikos which means to steer or good at steering.\nIt’s also known as the art of getting what you want.\nCybernetics illustrates the properties of intelligent systems. To have a goal. Act toward that goal. Sense where you are. Compare it to the goal. And act again based on that feedback.\nYou can judge intelligence based on the system’s ability to iterate and persist with trial and error.\nA ship blown off course that corrects toward its destination. A thermostat sensing a change in heat and turning on. The pancreas excreting insulin after blood glucose spikes.\nHigh intelligence is the ability to iterate, persist, and understand the big picture. The mark of low intelligence is the inability to learn from your mistakes.\nHigh intelligence is realizing any problem can be solved on a large enough timescale. The reality is that you can achieve any goal you set your mind to.\nYour mind is the operating system for reality.\nThat system is composed of goals.\nTo become more intelligent, you must reject the known path, dive into the unknown, set new and higher goals to expand your mind, embrace the chaos and allow for growth, study the generalized principles of nature, and become a deep generalist.",
+    "VI – How to launch into a completely new life in 1 day\nThe best periods of my life always came after a period of getting absolutely fed up with the lack of progress I was making.\nHow do you dig into your mind? How do you become aware of your conditioning? How do you reach profound insights and truths that change the trajectory of your life?\nThrough the simple, but often painful act of questioning.\nI want to give you a comprehensive protocol that you can use every year to reset your life and launch into a season of intense progress.\nThis will require one full day to complete, so I recommend you follow along with the exact protocol. You will need a pen, paper, and an open mind.\nWhen I observe patterns in people who successfully flip their identity, it happens fast after a build up of tension. I’ve noticed three phases that people tend to go through.\n1. Dissonance: They feel like they don’t belong in their current life, and become sufficiently fed up with their lack of progress.\n2. Uncertainty: They don’t know what comes next, so they either experiment or get lost and feel worse.\n3. Discovery: They discover what they want to pursue and make six years of progress in six months.\nThis protocol is structured so that it can be completed in one day. In the morning, you do a psychological excavation to uncover your own hidden motives. During the day, you prompt yourself with interrupts to keep you out of autopilot and contemplate your life. At night, you synthesize the insights into a direction you will start to move in tomorrow.",
+    "VII – Turn your life into a video game\nYou now have all of the components that lead to a good life.\nNow, it may be helpful to organize all of your insights into one coherent plan. Pull out a new page and write down these six components: anti-vision, vision, one year goal, one month project, daily levers, and constraints.\nWhy is this so powerful? Because these components literally create your own little world. If you are meant to pursue this hierarchy of goals at this stage of your life, you will have no other option but to become obsessed.\nYou turn your life into a video game.\nBecause games are the poster child for obsession, enjoyment, and flow states. They have all the components that lead to focus and clarity.\nYour vision is how you win. Your anti-vision is what’s at stake. Your one year goal is the mission. Your one month project is the boss fight. Your daily levers are the quests. Your constraints are the rules.\nAll of these act as a concentric set of circles, like a forcefield, that guard your mind from distractions and shiny objects.\nThe more you play the game, the stronger this force becomes, and soon enough it becomes who you are, and you wouldn’t have it any other way.",
+  ];
+
+  // ----------------------------------------------------------------------
+  // 2. Lưu & khôi phục trạng thái (localStorage)
+  // ----------------------------------------------------------------------
+  const STORAGE_KEY = "reading-trainer-state-v8";
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        text: inputText.value,
+        theme: document.documentElement.classList.contains("dark") ? "dark" : "light",
+        rate: rateInput.value,
+        sentencePause: sentencePauseInput.value,
+        paragraphPause: paragraphPauseInput.value,
+        groupSize: groupSize,
+        fontScale: fontScaleValue,
+        showEn: showEn,
+        showIpa: showIpa,
+        showVi: showVi,
+        spotlightZoom: spotlightZoomActive,
+        voiceName: selectedVoiceName,
+        accentColor: document.documentElement.getAttribute("data-accent") || "indigo"
+      }));
+    } catch (e) { /* một số trình duyệt ở chế độ ẩn danh chặn localStorage */ }
+  }
+
+  // Cập nhật giao diện segmented control "Số câu / khối" + biến state
+  function setGroupSize(size) {
+    groupSize = Math.max(1, Math.min(4, parseInt(size, 10) || 1));
+    groupSizeToggleEl.querySelectorAll(".group-size-btn").forEach(btn => {
+      btn.classList.toggle("active", parseInt(btn.dataset.size, 10) === groupSize);
+    });
+    // Nếu văn bản đã được xử lý trước đó và người dùng đổi số câu/khối,
+    // cách nhóm câu hiện tại không còn khớp nữa -> nhắc rõ bằng cách đổi
+    // nút "Xử lý văn bản" sang trạng thái nổi bật + đổi chữ, để người dùng
+    // biết cần bấm lại (xử lý lại rất nhanh vì IPA/nghĩa đã có sẵn trong cache).
+    if (currentItems.length > 0) markNeedsReprocess();
+  }
+
+  // Cập nhật giao diện segmented control "Cỡ chữ" + áp dụng ngay lập tức
+  // (chỉ là 1 biến CSS nên không cần xử lý lại văn bản).
+  function setFontScale(scale) {
+    fontScaleValue = parseFloat(scale) || 1;
+    document.documentElement.style.setProperty("--font-scale", fontScaleValue);
+    fontScaleToggleEl.querySelectorAll(".font-scale-btn").forEach(btn => {
+      btn.classList.toggle("active", parseFloat(btn.dataset.scale) === fontScaleValue);
+    });
+  }
+
+  // Làm nổi bật nút "Xử lý văn bản" + đổi nhãn để nhắc người dùng bấm lại
+  // sau khi đổi cách nhóm câu hiển thị (số câu/khối).
+  function markNeedsReprocess() {
+    processBtn.classList.add("needs-reprocess");
+    processBtnLabel.textContent = "Cập nhật lại hiển thị";
+  }
+
+  function clearNeedsReprocess() {
+    processBtn.classList.remove("needs-reprocess");
+    processBtnLabel.textContent = "Xử lý văn bản";
+  }
+
+  // ------------------------------------------------------------------
+  // Thu gọn / mở rộng khung nhập văn bản — sau khi xử lý xong, thu gọn
+  // lại để phần văn bản/IPA/nghĩa là trọng tâm màn hình, đỡ phải cuộn qua
+  // cả khối nhập liệu mỗi lần muốn đọc. Luôn có thể mở lại để sửa.
+  // ------------------------------------------------------------------
+  function collapseInputCard() {
+    inputCardBody.classList.add("hidden");
+    inputCardSummary.classList.remove("hidden");
+    inputCardSummary.classList.add("flex");
+    const preview = inputText.value.trim().replace(/\s+/g, " ").slice(0, 100);
+    inputCardSummaryText.textContent = preview + (inputText.value.trim().length > 100 ? "…" : "");
+  }
+
+  function expandInputCard() {
+    inputCardBody.classList.remove("hidden");
+    inputCardSummary.classList.add("hidden");
+    inputCardSummary.classList.remove("flex");
+  }
+
+  // Ẩn/hiện dòng tiếng Anh gốc, dòng IPA, hoặc dòng nghĩa tiếng Việt trong
+  // toàn bộ văn bản — giúp tập trung vào đúng 1-2 phần cần thiết khi luyện
+  // (vd ẩn Anh để tự nhớ lại từ IPA/nghĩa), không cần xử lý lại văn bản.
+  function setShowEn(show) {
+    showEn = show;
+    fullTextBlock.classList.toggle("hide-en", !show);
+    toggleEnBtn.classList.toggle("is-off", !show);
+    toggleEnBtn.title = show ? "Ẩn dòng tiếng Anh gốc" : "Đang ẩn tiếng Anh — bấm để hiện lại";
+    const iconWrap = toggleEnBtn.querySelector(".toggle-view-icon");
+    iconWrap.innerHTML = `<i data-lucide="${show ? "eye" : "eye-off"}" class="w-4 h-4"></i>`;
+    if (window.lucide) lucide.createIcons({ root: iconWrap });
+    syncMenuToggleLabels();
+  }
+
+  function setShowIpa(show) {
+    showIpa = show;
+    fullTextBlock.classList.toggle("hide-ipa", !show);
+    toggleIpaBtn.classList.toggle("is-off", !show);
+    toggleIpaBtn.title = show ? "Ẩn dòng phiên âm IPA" : "Đang ẩn IPA — bấm để hiện lại";
+    const iconWrap = toggleIpaBtn.querySelector(".toggle-view-icon");
+    iconWrap.innerHTML = `<i data-lucide="${show ? "eye" : "eye-off"}" class="w-4 h-4"></i>`;
+    if (window.lucide) lucide.createIcons({ root: iconWrap });
+    syncMenuToggleLabels();
+  }
+
+  function setShowVi(show) {
+    showVi = show;
+    fullTextBlock.classList.toggle("hide-vi", !show);
+    if (!show) hideWordDetailPopover(); // ẩn nghĩa thì đóng luôn popover chi tiết đang mở (nếu có)
+    toggleViBtn.classList.toggle("is-off", !show);
+    toggleViBtn.title = show ? "Ẩn dòng nghĩa tiếng Việt" : "Đang ẩn nghĩa — bấm để hiện lại";
+    const iconWrap = toggleViBtn.querySelector(".toggle-view-icon");
+    iconWrap.innerHTML = `<i data-lucide="${show ? "eye" : "eye-off"}" class="w-4 h-4"></i>`;
+    if (window.lucide) lucide.createIcons({ root: iconWrap });
+    syncMenuToggleLabels();
+  }
+
+  // Cập nhật 3 mục ẩn/hiện Anh/IPA/Nghĩa BẢN SAO trong popover "Thêm" (gom
+  // vào đó để thanh đáy mobile gọn lại) cho khớp với trạng thái hiện tại —
+  // gọi mỗi khi trạng thái đổi (từ nút toolbar HOẶC từ chính menu này) để
+  // 2 nơi luôn đồng bộ, không bao giờ lệch nhau.
+  function syncMenuToggleLabels() {
+    const rows = [
+      [document.getElementById("toggleEnMenuBtn"), showEn, "tiếng Anh"],
+      [document.getElementById("toggleIpaMenuBtn"), showIpa, "IPA"],
+      [document.getElementById("toggleViMenuBtn"), showVi, "nghĩa Việt"],
+    ];
+    rows.forEach(([btn, show, name]) => {
+      if (!btn) return;
+      const label = btn.querySelector(".menu-toggle-label");
+      const iconWrap = btn.querySelector(".menu-toggle-icon");
+      if (label) label.textContent = (show ? "Ẩn " : "Hiện ") + name;
+      if (iconWrap) {
+        iconWrap.innerHTML = `<i data-lucide="${show ? "eye" : "eye-off"}" class="w-4 h-4"></i>`;
+        if (window.lucide) lucide.createIcons({ root: iconWrap });
+      }
+    });
+  }
+
+  // Bật/tắt hiệu ứng "zoom" (phóng to + căn giữa câu đang đọc) trong chế độ
+  // tập trung — tách RIÊNG khỏi việc vào/ra toàn màn hình, vì có người
+  // thích chế độ toàn màn hình (gọn, tắt phân tâm) nhưng đôi lúc KHÔNG
+  // thích hiệu ứng zoom (thấy rối mắt/giật khi câu đang đọc tự phóng to).
+  // body.spotlight-zoom-off tắt cả 2 rule CSS (dim câu khác + scale câu
+  // đang đọc) — xem khối "HIỆU ỨNG SPOTLIGHT..." ở phần CSS.
+  function setSpotlightZoom(active) {
+    spotlightZoomActive = active;
+    document.body.classList.toggle("spotlight-zoom-off", !active);
+    if (spotlightZoomBtn) {
+      spotlightZoomBtn.classList.toggle("is-off", !active);
+      spotlightZoomBtn.title = active
+        ? "Đang BẬT hiệu ứng zoom — bấm để tắt"
+        : "Đang TẮT hiệu ứng zoom — bấm để bật lại";
+    }
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) {
+        setGroupSize(1);
+        setFontScale(1);
+        setShowEn(true);
+        setShowIpa(true);
+        setShowVi(true);
+        setSpotlightZoom(true);
+        if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) applyTheme("dark");
+        return;
+      }
+      const s = JSON.parse(raw);
+      if (s.text) inputText.value = s.text;
+      if (s.theme === "dark") applyTheme("dark");
+      if (s.rate) rateInput.value = s.rate;
+      if (s.sentencePause !== undefined) sentencePauseInput.value = s.sentencePause;
+      if (s.paragraphPause !== undefined) paragraphPauseInput.value = s.paragraphPause;
+      setGroupSize(s.groupSize !== undefined ? s.groupSize : 1);
+      setFontScale(s.fontScale !== undefined ? s.fontScale : 1);
+      setShowEn(s.showEn !== undefined ? s.showEn : true);
+      setShowIpa(s.showIpa !== undefined ? s.showIpa : true);
+      setShowVi(s.showVi !== undefined ? s.showVi : true);
+      setSpotlightZoom(s.spotlightZoom !== undefined ? s.spotlightZoom : true);
+      if (s.voiceName) { selectedVoiceName = s.voiceName; setVoiceSelectLabel(); }
+      if (s.accentColor) { applyColorTheme(s.accentColor); renderThemeSwatches(); }
+      syncRangeLabels();
+    } catch (e) { /* ignore lỗi parse dữ liệu cũ/hỏng */ }
+  }
+
+  function applyTheme(theme) {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    // QUAN TRỌNG: phải truy vấn lại bằng getElementById mỗi lần, KHÔNG cache
+    // biến — vì lucide.createIcons() thay <i data-lucide> bằng 1 thẻ <svg>
+    // MỚI (cùng id) nên tham chiếu cũ sẽ bị "mồ côi" khỏi DOM.
+    const moonIcon = document.getElementById("themeIconMoon");
+    const sunIcon = document.getElementById("themeIconSun");
+    if (moonIcon) moonIcon.classList.toggle("hidden", theme === "dark");
+    if (sunIcon) sunIcon.classList.toggle("hidden", theme !== "dark");
+  }
+
+  // ------------------------------------------------------------------
+  // MÀU CHỦ ĐỀ (hợp nhất) — gộp "màu nhấn" (accent: nút/viền/highlight)
+  // và "màu nền" (trang/ô điều khiển) thành 1 lựa chọn DUY NHẤT mỗi theme,
+  // vì 2 bộ chọn riêng trước đây gây rối, user muốn đơn giản + vài màu
+  // chủ đạo thôi. Mỗi theme set CẢ 2 thuộc tính data-accent/data-bg cùng
+  // 1 key — tái dùng nguyên hệ biến CSS --accent-*/--bg-* đã có, đảm bảo
+  // phối màu luôn hài hoà (cùng tông) mà không cần soạn lại CSS.
+  // ------------------------------------------------------------------
+  const THEME_OPTIONS = [
+    { key: "indigo", label: "Mặc định", accentSwatch: "#4f46e5", bgSwatch: "#e2e8f0" },
+    { key: "pink",   label: "Hồng",     accentSwatch: "#db2777", bgSwatch: "#fbcfe8" },
+    { key: "green",  label: "Xanh lá",  accentSwatch: "#16a34a", bgSwatch: "#bbf7d0" },
+    { key: "blue",   label: "Xanh dương", accentSwatch: "#2563eb", bgSwatch: "#bfdbfe" },
+    { key: "orange", label: "Cam",      accentSwatch: "#ea580c", bgSwatch: "#fed7aa" },
+    { key: "purple", label: "Tím",      accentSwatch: "#9333ea", bgSwatch: "#e9d5ff" },
+  ];
+
+  function applyColorTheme(key) {
+    const valid = THEME_OPTIONS.some(o => o.key === key) ? key : "indigo";
+    if (valid === "indigo") document.documentElement.removeAttribute("data-accent");
+    else document.documentElement.setAttribute("data-accent", valid);
+    if (valid === "indigo") document.documentElement.removeAttribute("data-bg");
+    else document.documentElement.setAttribute("data-bg", valid);
+    document.querySelectorAll(".theme-swatch").forEach(el => {
+      el.classList.toggle("active", el.dataset.themeKey === valid);
+    });
+  }
+
+  function renderThemeSwatches() {
+    const menu = document.getElementById("themeSwatches");
+    if (!menu) return;
+    menu.innerHTML = "";
+    const current = document.documentElement.getAttribute("data-accent") || "indigo";
+    THEME_OPTIONS.forEach(opt => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.title = opt.label;
+      btn.dataset.themeKey = opt.key;
+      btn.className = "theme-swatch" + (opt.key === current ? " active" : "");
+      // vòng ngoài = màu nền đã chọn, chấm trong = màu nhấn — cho thấy rõ
+      // 1 lựa chọn này đổi ĐỒNG THỜI cả 2 thứ, không cần giải thích dài.
+      btn.style.background = opt.bgSwatch;
+      btn.innerHTML = `<span style="display:block;width:13px;height:13px;border-radius:999px;margin:auto;background:${opt.accentSwatch};"></span>`;
+      btn.addEventListener("click", () => {
+        applyColorTheme(opt.key);
+        saveState();
+      });
+      menu.appendChild(btn);
+    });
+  }
+
+  function syncRangeLabel(rangeEl, labelEl, suffix) {
+    const min = parseFloat(rangeEl.min), max = parseFloat(rangeEl.max), v = parseFloat(rangeEl.value);
+    const pct = ((v - min) / (max - min)) * 100;
+    rangeEl.style.setProperty("--range-progress", pct + "%");
+    labelEl.textContent = v.toFixed(1) + suffix;
+  }
+  function syncRangeLabels() {
+    syncRangeLabel(rateInput, rateValue, "×");
+    syncRangeLabel(sentencePauseInput, sentencePauseValue, "s");
+    syncRangeLabel(paragraphPauseInput, paragraphPauseValue, "s");
+  }
+
+  // ----------------------------------------------------------------------
+  // 3. Đọc giá trị số từ input, có kiểm tra & clamp để tránh giá trị vô lý
+  // ----------------------------------------------------------------------
+  function readNumberInput(el, fallback, min, max) {
+    let v = parseFloat(el.value);
+    if (isNaN(v)) v = fallback;
+    if (v < min) v = min;
+    if (v > max) v = max;
+    el.value = v;
+    return v;
+  }
+
+  // ----------------------------------------------------------------------
+  // 3b. CHUẨN HÓA DẤU NHÁY ĐƠN: văn bản dán từ Word/web/điện thoại thường
+  //     dùng dấu nháy đơn CONG (’ U+2019, ‘ U+2018, ʼ U+02BC, dấu huyền `,
+  //     dấu sắc ´...) thay vì dấu nháy THẲNG ('). Nếu không xử lý, từ nối
+  //     như "isn’t" sẽ bị tách sai thành 2 từ vô nghĩa ("isn’" + "t") vì
+  //     bộ tách từ + từ điển IPA/CMUdict chỉ nhận dấu nháy thẳng. Chuẩn hóa
+  //     NGAY TỪ ĐẦU để toàn bộ pipeline phía sau (tách câu, tách từ, tra
+  //     IPA, đọc bằng Web Speech API) đều nhất quán.
+  // ----------------------------------------------------------------------
+  function normalizeApostrophes(text) {
+    return text.replace(/[\u2018\u2019\u02BC\u00B4\u0060\uFF07]/g, "'");
+  }
+
+  // ----------------------------------------------------------------------
+  // 4. Tách văn bản: giữ ranh giới ĐOẠN gốc (dòng trống) để áp dụng pause
+  //    giữa đoạn khi đọc toàn bộ, bên trong mỗi đoạn tách tiếp thành CÂU.
+  // ----------------------------------------------------------------------
+  // Nếu 1 câu quá dài (nhiều mệnh đề nối bằng gạch ngang –/—, chấm phẩy,
+  // dấu hai chấm hoặc dấu phẩy), chia nhỏ ra thành nhiều khối ngắn hơn để
+  // dễ đọc/luyện — mỗi khối vẫn có nút phát/lặp riêng như 1 câu bình
+  // thường. Ưu tiên tách tại gạch ngang trước (ý nghĩa tách biệt rõ nhất),
+  // rồi tới ; : , — luôn chọn điểm tách GẦN GIỮA câu nhất để 2 vế cân đối,
+  // và đệ quy tiếp nếu vế nào vẫn còn quá dài.
+  const MAX_WORDS_PER_DISPLAY_CHUNK = 22;
+
+  function splitLongSentence(sentence, maxWords) {
+    maxWords = maxWords || MAX_WORDS_PER_DISPLAY_CHUNK;
+    const wordCount = sentence.trim().split(/\s+/).filter(Boolean).length;
+    if (wordCount <= maxWords) return [sentence];
+
+    // Bước 1: câu đã quá dài -> tách tại TẤT CẢ gạch ngang (–/—) luôn, bất
+    // kể từng vế đã đủ ngắn hay chưa (gạch ngang là ranh giới mệnh đề rõ
+    // nhất). Nếu chỉ tách tại gạch ngang GẦN GIỮA NHẤT rồi dừng ngay khi vế
+    // đó đã "đủ ngắn", câu có NHIỀU gạch ngang sẽ bỏ sót các gạch còn lại
+    // (lỗi thực tế đã gặp: 2 gạch ngang nhưng chỉ tách được 1).
+    const dashParts = sentence.split(/\s[–—]\s/).map(p => p.trim()).filter(Boolean);
+    if (dashParts.length > 1) {
+      return dashParts.flatMap(p => splitLongSentence(p, maxWords));
+    }
+
+    // Bước 2: không có gạch ngang -> thử ; : , theo kiểu chọn điểm tách GẦN
+    // GIỮA câu nhất (để 2 vế cân đối), đệ quy tiếp nếu vế nào vẫn quá dài.
+    const delimiterPatterns = [
+      { regex: /;\s+/g, keep: "left" },
+      { regex: /:\s+/g, keep: "left" },
+      { regex: /,\s+/g, keep: "left" }
+    ];
+
+    for (const { regex, keep } of delimiterPatterns) {
+      const matches = [...sentence.matchAll(regex)];
+      if (matches.length === 0) continue;
+      const mid = sentence.length / 2;
+      let best = null, bestDist = Infinity;
+      matches.forEach(m => {
+        const dist = Math.abs(m.index - mid);
+        if (dist < bestDist) { bestDist = dist; best = m; }
+      });
+      if (!best) continue;
+
+      let left = sentence.slice(0, best.index).trim();
+      let right = sentence.slice(best.index + best[0].length).trim();
+      if (keep === "left") left += best[0].trim(); // giữ lại ; : ,
+      if (!left || !right) continue; // dấu nằm sát đầu/cuối câu -> bỏ qua, thử dấu khác
+
+      return [...splitLongSentence(left, maxWords), ...splitLongSentence(right, maxWords)];
+    }
+
+    // Không có dấu câu phù hợp nào để tách -> tách cứng theo khoảng trắng
+    // gần giữa câu (vẫn tốt hơn 1 khối quá dài, dù không có ý nghĩa ngữ pháp).
+    const words = sentence.trim().split(/\s+/);
+    if (words.length <= 1) return [sentence];
+    const half = Math.ceil(words.length / 2);
+    return [
+      ...splitLongSentence(words.slice(0, half).join(" "), maxWords),
+      ...splitLongSentence(words.slice(half).join(" "), maxWords)
+    ];
+  }
+
+  function splitIntoSentences(text) {
+    const cleaned = normalizeApostrophes(text).trim().replace(/[ \t]+/g, " ");
+    if (!cleaned) return [];
+
+    const abbreviations = ["Mr.", "Mrs.", "Ms.", "Dr.", "Prof.", "St.", "Jr.", "Sr.", "vs.", "e.g.", "i.e.", "etc.", "a.m.", "p.m.", "A.M.", "P.M."];
+    let temp = cleaned;
+    abbreviations.forEach((abbr, idx) => { temp = temp.split(abbr).join(`__ABBR${idx}__`); });
+
+    // BẢO VỆ DẤU CHẤM THẬP PHÂN trong số (vd "$3.14", "v2.0"): nếu không,
+    // bộ tách câu bên dưới hiểu nhầm dấu chấm này là dấu kết câu, và vì
+    // không có khoảng trắng theo sau nên regex KHÔNG TÌM ĐƯỢC ranh giới
+    // câu hợp lệ nào trước đó — hậu quả thực tế đã gặp: toàn bộ đoạn văn
+    // bản PHÍA TRƯỚC con số bị mất trắng, chỉ còn lại phần sau dấu chấm.
+    temp = temp.replace(/(\d)\.(\d)/g, "$1__DECIMALPOINT__$2");
+
+    // TÁCH THEO TỪNG DÒNG trước khi tách câu theo dấu chấm. Lý do: tiêu đề
+    // hoặc dòng ngắn không có dấu kết câu (vd "How to fix your entire life
+    // in 1 day") đứng riêng 1 dòng, rồi xuống dòng sang câu khác — nếu tách
+    // câu trên CẢ ĐOẠN gộp chung (bỏ qua ranh giới dòng), bộ tách sẽ GỘP
+    // NHẦM dòng tiêu đề đó với câu ở dòng kế tiếp thành 1 câu dài sai (lỗi
+    // thực tế đã gặp). Coi mỗi dòng là 1 đơn vị độc lập: trong 1 dòng vẫn
+    // tách nhiều câu theo dấu chấm bình thường (dòng dài nhiều câu không bị
+    // ảnh hưởng), nhưng KHÔNG câu nào được phép vắt từ dòng này sang dòng khác.
+    //
+    // LƯỚI AN TOÀN chống MẤT NỘI DUNG: nếu gặp 1 dấu chấm "mồ côi" không
+    // nằm trong danh sách viết tắt phía trên (vd 1 abbreviation hiếm chưa
+    // kịp thêm vào danh sách) và không theo sau bởi khoảng trắng, regex
+    // match() sẽ KHÔNG tìm được điểm bắt đầu hợp lệ cho đoạn văn bản TRƯỚC
+    // dấu chấm đó — hậu quả thực tế đã gặp: cả đoạn dài phía trước ("I
+    // arrived at 3:30" trong "I arrived at 3:30 p.m. yesterday.") bị XOÁ
+    // TRẮNG hoàn toàn khỏi kết quả, không phải chỉ tách câu sai. Thay vì
+    // dùng match() (có thể bỏ sót đoạn không khớp), dùng exec() trong vòng
+    // lặp và GHÉP phần "mồ côi" vào câu kế tiếp/trước đó — đảm bảo 100%
+    // nội dung gốc luôn còn đủ trong kết quả, dù tách câu có thể chưa tối ưu.
+    function splitLineKeepingAllContent(line) {
+      const re = /[^.!?]+[.!?]+(?:\s+|$)/g;
+      const matches = [];
+      let lastEnd = 0;
+      let m;
+      while ((m = re.exec(line)) !== null) {
+        let piece = m[0];
+        if (m.index > lastEnd) piece = line.slice(lastEnd, m.index) + piece; // ghép đoạn mồ côi vào trước
+        matches.push(piece);
+        lastEnd = re.lastIndex;
+      }
+      if (lastEnd < line.length) {
+        const rest = line.slice(lastEnd);
+        if (matches.length > 0) matches[matches.length - 1] += rest; else matches.push(rest);
+      }
+      return matches.length ? matches : [line];
+    }
+
+    const lines = temp.split("\n");
+    const allRawSentences = [];
+    lines.forEach(line => {
+      const trimmedLine = line.trim();
+      if (!trimmedLine) return;
+      allRawSentences.push(...splitLineKeepingAllContent(trimmedLine));
+    });
+
+    return allRawSentences
+      .flatMap(s => {
+        let restored = s.trim();
+        restored = restored.split("__DECIMALPOINT__").join(".");
+        abbreviations.forEach((abbr, idx) => { restored = restored.split(`__ABBR${idx}__`).join(abbr); });
+        // Câu quá dài (nhiều mệnh đề ghép bằng –/—/;/:/,) được chia nhỏ ra
+        // thành nhiều khối ngắn hơn, dễ đọc/luyện hơn (xem splitLongSentence).
+        return splitLongSentence(restored);
+      })
+      .filter(s => s.length > 0);
+  }
+
+  function splitIntoParagraphsAndSentences(text) {
+    const paragraphs = text.split(/\n\s*\n+/).map(p => p.trim()).filter(p => p.length > 0);
+    const result = [];
+    paragraphs.forEach((p, pIdx) => {
+      const sentences = splitIntoSentences(p);
+      sentences.forEach(s => result.push({ sentence: s, paragraphIndex: pIdx }));
+    });
+    return result;
+  }
+
+  // groupSize: số câu gộp thành 1 khối hiển thị (1 = từng câu riêng, mặc
+  // định; 2/3/4... = gộp nhiều câu liên tiếp CÙNG 1 đoạn gốc thành 1 khối).
+  function groupSentences(sentenceEntries, groupSize) {
+    const size = Math.max(1, parseInt(groupSize, 10) || 1);
+    if (size <= 1) return sentenceEntries;
+    const groups = [];
+    let i = 0;
+    while (i < sentenceEntries.length) {
+      const chunk = [];
+      const startParagraph = sentenceEntries[i].paragraphIndex;
+      while (chunk.length < size && i < sentenceEntries.length && sentenceEntries[i].paragraphIndex === startParagraph) {
+        chunk.push(sentenceEntries[i].sentence);
+        i++;
+      }
+      groups.push({ sentence: chunk.join(" "), paragraphIndex: startParagraph });
+    }
+    return groups;
+  }
+
+  // ----------------------------------------------------------------------
+  // 4b. TỪ ĐIỂN IPA CỤC BỘ (American English) cho các từ chức năng/đại từ
+  //     cực phổ biến mà API miễn phí dictionaryapi.dev THƯỜNG KHÔNG CÓ
+  //     (đã kiểm chứng thực tế: your, is, our, their... trả về 404 dù là
+  //     từ rất thông dụng). Tra ở đây TRƯỚC, khỏi cần gọi mạng — vừa chắc
+  //     chắn có kết quả, vừa nhanh hơn nhiều vì đây là các từ xuất hiện
+  //     lặp lại liên tục trong mọi đoạn văn.
+  // ----------------------------------------------------------------------
+  const LOCAL_IPA_FALLBACK = {
+    "a": "/ə/", "an": "/ən/", "the": "/ðə/", "to": "/tuː/",
+    "is": "/ɪz/", "am": "/æm/", "are": "/ɑːr/", "was": "/wʌz/", "were": "/wɜːr/",
+    "be": "/biː/", "been": "/bɪn/", "being": "/ˈbiːɪŋ/",
+    "have": "/hæv/", "has": "/hæz/", "had": "/hæd/",
+    "do": "/duː/", "does": "/dʌz/", "did": "/dɪd/",
+    "will": "/wɪl/", "would": "/wʊd/", "shall": "/ʃæl/", "should": "/ʃʊd/",
+    "can": "/kæn/", "could": "/kʊd/", "may": "/meɪ/", "might": "/maɪt/", "must": "/mʌst/",
+    "not": "/nɑːt/", "no": "/noʊ/", "yes": "/jɛs/",
+    "and": "/ænd/", "or": "/ɔːr/", "but": "/bʌt/", "if": "/ɪf/", "because": "/bɪˈkɔːz/",
+    "so": "/soʊ/", "than": "/ðæn/", "then": "/ðɛn/", "as": "/æz/", "at": "/æt/",
+    "by": "/baɪ/", "for": "/fɔːr/", "from": "/frʌm/", "in": "/ɪn/", "into": "/ˈɪntuː/",
+    "of": "/ʌv/", "off": "/ɔːf/", "on": "/ɑːn/", "onto": "/ˈɑːntuː/", "out": "/aʊt/",
+    "over": "/ˈoʊvər/", "under": "/ˈʌndər/", "up": "/ʌp/", "down": "/daʊn/",
+    "with": "/wɪð/", "without": "/wɪðˈaʊt/", "about": "/əˈbaʊt/", "above": "/əˈbʌv/",
+    "after": "/ˈæftər/", "again": "/əˈɡɛn/", "against": "/əˈɡɛnst/",
+    "all": "/ɔːl/", "any": "/ˈɛni/", "both": "/boʊθ/", "each": "/iːtʃ/", "few": "/fjuː/",
+    "more": "/mɔːr/", "most": "/moʊst/", "other": "/ˈʌðər/", "some": "/sʌm/", "such": "/sʌtʃ/",
+    "only": "/ˈoʊnli/", "own": "/oʊn/", "same": "/seɪm/", "too": "/tuː/", "very": "/ˈvɛri/",
+    "just": "/dʒʌst/", "also": "/ˈɔːlsoʊ/", "there": "/ðɛr/", "here": "/hɪr/", "now": "/naʊ/",
+    "i": "/aɪ/", "you": "/juː/", "he": "/hiː/", "she": "/ʃiː/", "it": "/ɪt/",
+    "we": "/wiː/", "they": "/ðeɪ/", "this": "/ðɪs/", "that": "/ðæt/",
+    "these": "/ðiːz/", "those": "/ðoʊz/",
+    "my": "/maɪ/", "your": "/jɔːr/", "his": "/hɪz/", "her": "/hɜːr/", "its": "/ɪts/",
+    "our": "/aʊər/", "their": "/ðɛr/",
+    "who": "/huː/", "what": "/wʌt/", "when": "/wɛn/", "where": "/wɛr/", "why": "/waɪ/",
+    "how": "/haʊ/", "which": "/wɪtʃ/",
+    "me": "/miː/", "him": "/hɪm/", "us": "/ʌs/", "them": "/ðɛm/",
+    "mine": "/maɪn/", "yours": "/jɔːrz/", "ours": "/aʊərz/", "theirs": "/ðɛrz/", "hers": "/hɜːrz/",
+    "myself": "/maɪˈsɛlf/", "yourself": "/jɔːrˈsɛlf/", "himself": "/hɪmˈsɛlf/",
+    "herself": "/hɜːrˈsɛlf/", "itself": "/ɪtˈsɛlf/", "ourselves": "/aʊərˈsɛlvz/", "themselves": "/ðɛmˈsɛlvz/",
+    "don't": "/doʊnt/", "doesn't": "/ˈdʌzənt/", "didn't": "/ˈdɪdənt/", "isn't": "/ˈɪzənt/",
+    "aren't": "/ɑːrnt/", "wasn't": "/ˈwʌzənt/", "weren't": "/wɜːrnt/", "can't": "/kænt/",
+    "couldn't": "/ˈkʊdənt/", "won't": "/woʊnt/", "wouldn't": "/ˈwʊdənt/", "shouldn't": "/ˈʃʊdənt/",
+    "haven't": "/ˈhævənt/", "hasn't": "/ˈhæzənt/", "hadn't": "/ˈhædənt/",
+    "i'm": "/aɪm/", "you're": "/jʊr/", "he's": "/hiːz/", "she's": "/ʃiːz/",
+    "we're": "/wɪr/", "they're": "/ðɛr/", "i've": "/aɪv/", "you've": "/juːv/",
+    "we've": "/wiːv/", "they've": "/ðeɪv/", "i'll": "/aɪl/", "you'll": "/juːl/",
+    "he'll": "/hiːl/", "she'll": "/ʃiːl/", "we'll": "/wiːl/", "they'll": "/ðeɪl/",
+    "i'd": "/aɪd/", "you'd": "/juːd/", "let's": "/lɛts/",
+    "e.g.": "/ˌiːˈdʒiː/", "i.e.": "/ˌaɪˈiː/", "a.m.": "/ˌeɪˈɛm/", "p.m.": "/ˌpiːˈɛm/"
+  };
+
+  // ----------------------------------------------------------------------
+  // 5. Tra IPA theo TỪNG TỪ — thứ tự ưu tiên (nhanh -> chậm):
+  //    1) Từ điển offline LỚN (window.IPA_DICTIONARY, file ipa-data.js,
+  //       ~125.000 từ từ CMU Pronouncing Dictionary) — không cần mạng.
+  //    2) Từ điển nhỏ nhúng sẵn LOCAL_IPA_FALLBACK (phòng khi lỡ thiếu
+  //       file ipa-data.js, vẫn có IPA cho các từ chức năng phổ biến nhất).
+  //    3) dictionaryapi.dev (mạng) — CHỈ dùng cho từ hiếm không có ở cả 2
+  //       từ điển trên; retry tối đa 3 lần nếu lỗi tạm thời (không retry
+  //       khi API trả 404 thật sự không có từ, để đỡ tốn thời gian).
+  // ----------------------------------------------------------------------
+  async function fetchWordIPA(word, attempt = 0) {
+    const key = word.toLowerCase();
+    if (ipaCache.has(key)) return ipaCache.get(key);
+    const bigDict = window.IPA_DICTIONARY;
+    if (bigDict && bigDict[key]) { ipaCache.set(key, bigDict[key]); return bigDict[key]; }
+    if (LOCAL_IPA_FALLBACK[key]) { ipaCache.set(key, LOCAL_IPA_FALLBACK[key]); return LOCAL_IPA_FALLBACK[key]; }
+    // Từ điển offline (125k từ) đã bao phủ hầu hết trường hợp nên API dự
+    // phòng này ít khi cần gọi tới; nhưng nếu mạng tới nó bị chặn/mất kết
+    // nối, cũng cần "cầu dao" giống hệt translateWordToVietnamese để tránh
+    // lãng phí thời gian thử lại cho những từ hiếm còn lại.
+    if (ipaNetworkDown) return "";
+    try {
+      const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(key)}`);
+      // 404 = từ điển THẬT SỰ không có từ này -> không cần thử lại, trả rỗng ngay.
+      if (res.status === 404) { ipaCache.set(key, ""); return ""; }
+      // Các lỗi khác (429 rate-limit, 5xx server...) có thể là TẠM THỜI -> rơi
+      // xuống catch bên dưới để thử lại, KHÔNG cache rỗng.
+      if (!res.ok) throw new Error("http " + res.status);
+      const data = await res.json();
+      let ipa = "";
+      for (const entry of data) {
+        if (entry.phonetics && entry.phonetics.length) {
+          const usPhonetic = entry.phonetics.find(p => p.text && p.audio && p.audio.includes("-us"));
+          const anyPhonetic = entry.phonetics.find(p => p.text);
+          ipa = (usPhonetic || anyPhonetic || {}).text || "";
+          if (ipa) break;
+        }
+        if (!ipa && entry.phonetic) { ipa = entry.phonetic; break; }
+      }
+      ipaCache.set(key, ipa);
+      return ipa;
+    } catch (err) {
+      // "Failed to fetch" (TypeError) = lỗi mạng/CORS thật sự -> bật cầu
+      // dao ngay, không thử lại nữa cho các từ hiếm còn lại trong lượt này.
+      if (err instanceof TypeError) { ipaNetworkDown = true; return ""; }
+      // Lỗi tạm thời (429 rate-limit, mất mạng chốc lát...): thử lại tối đa
+      // 3 lần, mỗi lần đợi lâu hơn (backoff) để API kịp "hạ nhiệt".
+      if (attempt < 3) { await new Promise(r => setTimeout(r, 600 * (attempt + 1))); return fetchWordIPA(word, attempt + 1); }
+      return "";
+    }
+  }
+
+  // ----------------------------------------------------------------------
+  // 5b. NGHĨA TIẾNG VIỆT CỤC BỘ cho các từ NỐI/VIẾT TẮT (contractions).
+  //     Lý do cần bảng riêng: Google Translate (endpoint miễn phí) khi dịch
+  //     RỜI một từ co ngắn thường "đoán nhầm" sang từ gần giống phát âm —
+  //     ví dụ đã kiểm chứng thực tế: "we'll" bị dịch thành "Tốt" (nhầm
+  //     thành "well"). Các từ nối là đúng loại người học hay thắc mắc nhất
+  //     ("isn't" = is not, "we'll" = we will...) nên cần nghĩa CHẮC CHẮN
+  //     ĐÚNG, không phụ thuộc API đoán.
+  // ----------------------------------------------------------------------
+  const LOCAL_VI_FALLBACK = {
+    "don't": "đừng / không (= do not)", "doesn't": "không (= does not)", "didn't": "đã không (= did not)",
+    "isn't": "không phải (= is not)", "aren't": "không phải (= are not)", "wasn't": "đã không phải (= was not)",
+    "weren't": "đã không phải (= were not)", "can't": "không thể (= cannot)", "couldn't": "đã không thể (= could not)",
+    "won't": "sẽ không (= will not)", "wouldn't": "sẽ không (= would not)", "shouldn't": "không nên (= should not)",
+    "haven't": "chưa / không có (= have not)", "hasn't": "chưa / không có (= has not)", "hadn't": "đã không có (= had not)",
+    "mustn't": "không được phép (= must not)", "mightn't": "có lẽ không (= might not)",
+    "ain't": "không phải / không có (khẩu ngữ)",
+    "i'm": "tôi là / tôi đang (= I am)", "you're": "bạn là / bạn đang (= you are)",
+    "he's": "anh ấy là/đã (= he is/has)", "she's": "cô ấy là/đã (= she is/has)",
+    "it's": "nó là/đã (= it is/has)", "we're": "chúng ta là/đang (= we are)", "they're": "họ là/đang (= they are)",
+    "i've": "tôi đã (= I have)", "you've": "bạn đã (= you have)", "we've": "chúng ta đã (= we have)",
+    "they've": "họ đã (= they have)", "i'll": "tôi sẽ (= I will)", "you'll": "bạn sẽ (= you will)",
+    "he'll": "anh ấy sẽ (= he will)", "she'll": "cô ấy sẽ (= she will)", "we'll": "chúng ta sẽ (= we will)",
+    "they'll": "họ sẽ (= they will)", "i'd": "tôi sẽ/đã (= I would/had)", "you'd": "bạn sẽ/đã (= you would/had)",
+    "he'd": "anh ấy sẽ/đã (= he would/had)", "she'd": "cô ấy sẽ/đã (= she would/had)",
+    "we'd": "chúng ta sẽ/đã (= we would/had)", "they'd": "họ sẽ/đã (= they would/had)",
+    "let's": "hãy cùng (= let us)", "that's": "đó là (= that is)", "there's": "có (một) (= there is)",
+    "here's": "đây là (= here is)", "who's": "ai là/đã (= who is/has)", "what's": "cái gì/là gì (= what is)",
+    "where's": "ở đâu (= where is)", "when's": "khi nào (= when is)", "why's": "tại sao (= why is)",
+    "how's": "thế nào (= how is)", "y'all": "tất cả các bạn (= you all)",
+    "could've": "lẽ ra có thể (= could have)", "should've": "lẽ ra nên (= should have)",
+    "would've": "lẽ ra sẽ (= would have)", "must've": "chắc hẳn đã (= must have)",
+    "gonna": "sẽ (khẩu ngữ, = going to)", "wanna": "muốn (khẩu ngữ, = want to)",
+    "gotta": "phải (khẩu ngữ, = got to)", "o'clock": "giờ (chỉ giờ đúng)", "ma'am": "thưa bà",
+    "i": "tôi (= I)",
+    "a": "một (mạo từ bất định)",
+    "e.g.": "ví dụ (= for example)", "i.e.": "nghĩa là / tức là (= that is)",
+    "a.m.": "giờ sáng (trước 12 giờ trưa)", "p.m.": "giờ chiều/tối (sau 12 giờ trưa)"
+  };
+
+  // ----------------------------------------------------------------------
+  // 5b-bis. RÚT GỌN nghĩa tiếng Việt hiển thị trong ô-từ — dữ liệu gốc (từ
+  //     điển offline 23.000 từ + bảng từ nối ở trên) thường đầy đủ NHIỀU
+  //     nghĩa/chú thích ngữ pháp cùng lúc (vd "the" -> "(mạo từ xác định)
+  //     cái, con, những"; "you're" -> "bạn là / bạn đang (= you are)")
+  //     — hiện NGUYÊN VĂN như vậy trong mỗi ô-từ chiếm quá nhiều chỗ, nhìn
+  //     rối khi cả câu dài có nhiều từ như thế liền kề nhau. Chỉ hiện
+  //     NGHĨA CHÍNH (ngắn gọn nhất) trong ô, còn bản ĐẦY ĐỦ vẫn giữ nguyên
+  //     và xem được qua icon "i" (bấm vào) cạnh mỗi từ — không mất thông
+  //     tin, chỉ thay đổi CÁCH hiển thị mặc định.
+  // ----------------------------------------------------------------------
+  function shortenViText(full) {
+    if (!full) return full;
+    const original = full.trim();
+    // Bỏ mọi chú thích trong ngoặc tròn (...) — luôn là phần NGỮ PHÁP/BỔ
+    // SUNG phụ (loại từ, "(= nghĩa gốc)", "(khẩu ngữ)"...), không phải
+    // nghĩa chính, dù nó nằm ở ĐẦU hay CUỐI câu.
+    let noParens = original.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+    if (!noParens) noParens = original; // an toàn: nếu xoá hết thành rỗng thì giữ nguyên bản gốc
+    // Chỉ giữ nghĩa ĐẦU TIÊN trước dấu phẩy / gạch chéo / chấm phẩy (các
+    // nghĩa khác vẫn còn nguyên trong bản đầy đủ, xem qua icon "i").
+    const m = noParens.match(/^[^,/;]+/);
+    const shortForm = (m ? m[0] : noParens).trim();
+    return shortForm || original;
+  }
+
+  // ----------------------------------------------------------------------
+  // 5b. "Chiết tự" (stemming) nhẹ: khi từ CHIA (số nhiều, quá khứ, -ing,
+  //     so sánh hơn...) không có sẵn trong từ điển offline nhưng DẠNG GỐC
+  //     của nó thì có (vd "years" không có nhưng "year" có, "changing"
+  //     không có nhưng "change" có) — thử suy ra dạng gốc theo vài quy tắc
+  //     tiếng Anh phổ biến rồi tra lại, tránh phải gọi mạng cho những
+  //     trường hợp CHỈ KHÁC NHAU VỀ NGỮ PHÁP, nghĩa cốt lõi vẫn vậy.
+  //     Lỗi thực tế phát hiện khi rà soát: rất nhiều từ chia bị "bỏ sót"
+  //     dù dạng gốc đã có trong từ điển 23.000 từ.
+  // ----------------------------------------------------------------------
+  function stemLookupVi(dict, word) {
+    if (dict[word]) return dict[word];
+    const candidates = [];
+    if (word.length > 4 && word.endsWith("ies")) candidates.push(word.slice(0, -3) + "y");          // studies -> study
+    if (word.length > 4 && word.endsWith("ves")) { candidates.push(word.slice(0, -3) + "fe"); candidates.push(word.slice(0, -3) + "f"); } // lives -> life, wolves -> wolf
+    if (word.length > 3 && word.endsWith("es"))  candidates.push(word.slice(0, -2));                 // goes -> go, watches -> watch
+    if (word.length > 2 && word.endsWith("s") && !word.endsWith("ss")) candidates.push(word.slice(0, -1)); // years -> year
+    if (word.length > 5 && word.endsWith("ing")) {
+      const stem = word.slice(0, -3);
+      candidates.push(stem, stem + "e");                                                            // quitt -> quit, chang -> change
+      if (stem.length >= 2 && stem[stem.length - 1] === stem[stem.length - 2] && !"aeiou".includes(stem[stem.length - 1])) candidates.push(stem.slice(0, -1)); // quitt -> quit
+    }
+    if (word.length > 4 && word.endsWith("ed")) {
+      const stem = word.slice(0, -2);
+      candidates.push(stem, stem + "e");
+      if (stem.length >= 2 && stem[stem.length - 1] === stem[stem.length - 2] && !"aeiou".includes(stem[stem.length - 1])) candidates.push(stem.slice(0, -1));
+    }
+    if (word.length > 5 && word.endsWith("est")) { candidates.push(word.slice(0, -3), word.slice(0, -3) + "e"); } // deepest -> deep
+    if (word.length > 4 && word.endsWith("er"))  { candidates.push(word.slice(0, -2), word.slice(0, -1)); }       // deeper -> deep, larger -> large
+    for (const c of candidates) { if (dict[c]) return dict[c]; }
+    return null;
+  }
+
+  // ----------------------------------------------------------------------
+  // 6. Dịch TỪNG TỪ sang tiếng Việt: ưu tiên bảng nghĩa cục bộ ở trên cho
+  //    từ nối/viết tắt (chắc chắn đúng); còn lại mới gọi Google Translate
+  //    (free endpoint). Lưu ý: dịch rời từng từ (không theo ngữ cảnh cả
+  //    câu) nên với các từ chức năng (to, a, of...) nghĩa có thể hơi cứng
+  //    — người dùng có thể nhấp đúp để sửa tay cho chính xác hơn.
+  // ----------------------------------------------------------------------
+  async function translateWordToVietnamese(word, attempt = 0) {
+    const key = word.toLowerCase();
+    if (viCache.has(key)) return viCache.get(key);
+    if (LOCAL_VI_FALLBACK[key]) { viCache.set(key, LOCAL_VI_FALLBACK[key]); return LOCAL_VI_FALLBACK[key]; }
+    // Từ điển Anh-Việt OFFLINE (~23.000 từ, vi-data.js) — tra trước, KHÔNG
+    // CẦN MẠNG, nên hầu hết từ được dịch ngay lập tức; chỉ từ không có
+    // trong này mới cần gọi Google Translate qua mạng làm phương án dự phòng.
+    const bigViDict = window.VI_DICTIONARY;
+    if (bigViDict) {
+      const stemmed = stemLookupVi(bigViDict, key);
+      if (stemmed) { viCache.set(key, stemmed); return stemmed; }
+    }
+    // "Cầu dao" mạng: nếu mạng tới Google Translate đã xác định là KHÔNG
+    // DÙNG ĐƯỢC (vd bị chặn/không có kết nối) trong lượt xử lý này, bỏ qua
+    // luôn các lần gọi + thử lại cho MỌI từ còn lại — tránh lãng phí hàng
+    // chục giây chờ timeout/thử lại cho từng từ một cách vô ích (lỗi thực tế
+    // đã gặp: xử lý văn bản dài bị CHẬM HẲN khi mạng tới dịch vụ dịch bị chặn).
+    if (translateNetworkDown) return "";
+    try {
+      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=vi&dt=t&q=${encodeURIComponent(word)}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("translate failed");
+      const data = await res.json();
+      const text = data[0].map(part => part[0]).join("");
+      if (text) viCache.set(key, text);
+      return text;
+    } catch (err) {
+      // "Failed to fetch" (TypeError) = lỗi MẠNG/CORS thật sự (chặn, mất kết
+      // nối...) chứ không phải lỗi HTTP tạm thời (429/5xx) — bật cầu dao
+      // ngay, không cố thử lại nữa cho từ này hay bất kỳ từ nào sau đó.
+      if (err instanceof TypeError) { translateNetworkDown = true; return ""; }
+      if (attempt < 2) { await new Promise(r => setTimeout(r, 500 * (attempt + 1))); return translateWordToVietnamese(word, attempt + 1); }
+      return "";
+    }
+  }
+
+  // ----------------------------------------------------------------------
+  // 7. Khoảng nghỉ có thể HỦY NGAY
+  // ----------------------------------------------------------------------
+  function cancellableSleep(ms) {
+    if (ms <= 0) return Promise.resolve();
+    return new Promise((resolve) => {
+      pendingSleepResolve = resolve;
+      pendingSleepTimer = setTimeout(() => {
+        pendingSleepResolve = null;
+        pendingSleepTimer = null;
+        resolve();
+      }, ms);
+    });
+  }
+  function cancelPendingSleep() {
+    if (pendingSleepTimer) { clearTimeout(pendingSleepTimer); pendingSleepTimer = null; }
+    if (pendingSleepResolve) { pendingSleepResolve(); pendingSleepResolve = null; }
+  }
+
+  // ----------------------------------------------------------------------
+  // 8. Web Speech API: đọc 1 item (1 câu). Active viền trái của câu (để biết
+  //    đang đọc câu nào) + active CẢ 3 PHẦN (Anh/IPA/Việt) của TỪNG TỪ đang
+  //    đọc, nhờ highlightSingleWord gán class "speaking" lên cả word-cell.
+  // ----------------------------------------------------------------------
+  // Chuyển đổi icon nút loa đầu câu giữa 🔊 (phát) và ⏹ (dừng) tuỳ theo câu
+  // đó có đang được đọc hay không — để luôn có 1 nút DỪNG ngay tại vị trí
+  // đang đọc, không phải cuộn lên đầu trang tìm thanh công cụ.
+  function setSentencePlayButtonState(item, playing) {
+    const btn = item.playBtnEl;
+    if (!btn) return;
+    btn.dataset.playing = playing ? "1" : "0";
+    btn.innerHTML = playing
+      ? `<i data-lucide="square" class="w-3.5 h-3.5"></i><span class="sentence-btn-label">Dừng</span>`
+      : `<i data-lucide="volume-2" class="w-3.5 h-3.5"></i><span class="sentence-btn-label">Nghe</span>`;
+    btn.title = playing ? "Dừng đọc" : "Nghe cả câu này";
+    btn.classList.toggle("sentence-play-btn-active", playing);
+    if (window.lucide) lucide.createIcons({ root: btn });
+  }
+
+  // Bật/tắt chế độ LẶP LẠI LIÊN TỤC cho 1 câu cụ thể. Khi bật: câu đó được
+  // đọc đi đọc lại mãi cho đến khi tắt lại (không tự chuyển sang câu kế
+  // tiếp). Khi tắt: nếu đang trong luồng đọc tuần tự, sẽ tự đọc tiếp các
+  // câu phía dưới cho đến hết như bình thường.
+  function setSentenceRepeatState(item, active) {
+    const btn = item.repeatBtnEl;
+    if (!btn) return;
+    item.repeatActive = active;
+    btn.dataset.active = active ? "1" : "0";
+    btn.classList.toggle("sentence-repeat-btn-active", active);
+    btn.title = active ? "Đang lặp lại câu này — bấm để tắt" : "Lặp lại liên tục câu này";
+  }
+
+  function speakItem(item) {
+    return new Promise((resolve) => {
+      if (!("speechSynthesis" in window)) {
+        alert("Trình duyệt của bạn không hỗ trợ Web Speech API. Hãy dùng Chrome hoặc Edge.");
+        resolve();
+        return;
+      }
+      window.speechSynthesis.cancel();
+
+      const utterance = new SpeechSynthesisUtterance(item.sentence);
+      utterance.lang = "en-US";
+      utterance.rate = readNumberInput(rateInput, 1.0, 0.3, 2.5);
+
+      const voices = window.speechSynthesis.getVoices();
+      const usVoice = getPreferredVoice();
+      if (usVoice) utterance.voice = usVoice;
+
+      if (item.sentenceBlockEl) {
+        item.sentenceBlockEl.classList.add("active-playing");
+        // Ở chế độ Tập trung (focus mode): câu đang đọc được zoom to + cần
+        // nằm GIỮA khung nhìn để nhìn focus hơn (yêu cầu thực tế) — cuộn mượt
+        // tới giữa NGAY lúc câu này bắt đầu, không chờ scroll "nearest" theo
+        // từng từ (highlightSingleWord) vì nearest chỉ cuộn khi đã ra khỏi
+        // khung nhìn, không chủ động đưa câu MỚI vào GIỮA màn hình.
+        if (document.body.classList.contains("focus-active") && spotlightZoomActive) {
+          item.sentenceBlockEl.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+        }
+      }
+      setSentencePlayButtonState(item, true);
+
+      utterance.onboundary = (event) => {
+        if (event.name !== "word") return;
+        highlightSingleWord(item, event.charIndex);
+      };
+
+      const cleanup = () => {
+        if (item.sentenceBlockEl) item.sentenceBlockEl.classList.remove("active-playing");
+        item.wordSpans.forEach(cell => cell.classList.remove("speaking"));
+        setSentencePlayButtonState(item, false);
+        resolve();
+      };
+
+      utterance.onend = cleanup;
+      utterance.onerror = cleanup;
+
+      window.speechSynthesis.speak(utterance);
+    });
+  }
+
+  // Tô sáng ĐÚNG 1 word-cell (cả 3 phần Anh+IPA+Việt cùng lúc) theo charIndex
+  function highlightSingleWord(item, charIndex) {
+    item.wordSpans.forEach(cell => cell.classList.remove("speaking"));
+    const target = item.wordSpans.find(cell => {
+      const start = parseInt(cell.dataset.start, 10);
+      const end = parseInt(cell.dataset.end, 10);
+      return charIndex >= start && charIndex < end;
+    });
+    if (target) {
+      target.classList.add("speaking");
+      target.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+    }
+  }
+
+  // Đọc phát âm riêng 1 từ (bấm trực tiếp vào word-cell) — tiện cho shadowing
+  function speakSingleWord(cellEl, rawWord) {
+    if (isPlayingAll || !("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(rawWord);
+    u.lang = "en-US";
+    u.rate = readNumberInput(rateInput, 1.0, 0.3, 2.5);
+    const voices = window.speechSynthesis.getVoices();
+    const usVoice = getPreferredVoice();
+    if (usVoice) u.voice = usVoice;
+    cellEl.classList.add("speaking");
+    const cleanup = () => cellEl.classList.remove("speaking");
+    u.onend = cleanup;
+    u.onerror = cleanup;
+    window.speechSynthesis.speak(u);
+  }
+
+  // ----------------------------------------------------------------------
+  // 9. Dựng 1 word-cell (3 dòng xếp chồng: Anh → IPA → Việt) cho 1 từ.
+  //    start/end là vị trí ký tự của ĐÚNG từ này trong câu gốc — dùng để
+  //    khớp với charIndex mà Web Speech API báo về khi đọc.
+  // ----------------------------------------------------------------------
+  function createWordCell(rawWord, start, end) {
+    const cell = document.createElement("span");
+    cell.className = "word-cell";
+    cell.dataset.start = start;
+    cell.dataset.end = end;
+    cell.title = "Bấm để nghe riêng từ này";
+
+    const enEl = document.createElement("span");
+    enEl.className = "word-en";
+    enEl.textContent = rawWord;
+
+    const ipaEl = document.createElement("span");
+    ipaEl.className = "word-ipa";
+    ipaEl.innerHTML = `<span class="spinner"></span>`;
+
+    const viEl = document.createElement("span");
+    viEl.className = "word-vi";
+    viEl.innerHTML = `<span class="spinner"></span>`;
+
+    // Icon "i" — bấm để xem nghĩa tiếng Việt ĐẦY ĐỦ (ô chỉ hiện bản rút
+    // gọn cho gọn mắt). Đặt data-tip riêng ("Xem đầy đủ") khác với nhãn
+    // click chính của cả ô (nghe phát âm) để không gây nhầm lẫn.
+    const infoBtn = document.createElement("button");
+    infoBtn.className = "word-info-btn";
+    infoBtn.setAttribute("aria-label", "Xem đầy đủ nghĩa tiếng Việt của từ này");
+    infoBtn.setAttribute("data-tip", "Xem đầy đủ");
+    infoBtn.innerHTML = `<i data-lucide="info" class="w-full h-full"></i>`;
+    infoBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      showWordDetailPopover(cell, rawWord);
+    });
+
+    cell.appendChild(enEl);
+    cell.appendChild(ipaEl);
+    cell.appendChild(viEl);
+    cell.appendChild(infoBtn);
+
+    cell.addEventListener("click", (e) => {
+      e.stopPropagation();
+      speakSingleWord(cell, rawWord);
+    });
+    // Nhấn giữ Alt/Option + click để sửa tay nhanh IPA/nghĩa của từ này
+    cell.addEventListener("dblclick", (e) => {
+      e.stopPropagation();
+      const newIpa = window.prompt(`Sửa IPA cho "${rawWord}":`, cell.dataset.ipa || "");
+      if (newIpa !== null && newIpa.trim()) {
+        cell.dataset.ipa = newIpa.trim();
+        ipaEl.textContent = newIpa.trim();
+        cell.dataset.ipaOk = "1";
+        cell.classList.toggle("cell-issue", cell.dataset.viOk !== "1");
+      }
+      const newVi = window.prompt(`Sửa nghĩa tiếng Việt cho "${rawWord}":`, cell.dataset.viFull || cell.dataset.vi || "");
+      if (newVi !== null && newVi.trim()) {
+        const full = newVi.trim();
+        cell.dataset.viFull = full;
+        cell.dataset.vi = shortenViText(full);
+        viEl.textContent = cell.dataset.vi;
+        cell.dataset.viOk = "1";
+        cell.classList.toggle("cell-issue", cell.dataset.ipaOk !== "1");
+      }
+      if (cell.dataset.ipaOk === "1" && cell.dataset.viOk === "1") {
+        cell.classList.remove("cell-issue");
+        updateWarningBanner();
+      }
+    });
+
+    return { cell, enEl, ipaEl, viEl, rawWord, start, end };
+  }
+
+  // ----------------------------------------------------------------------
+  // 9b. XỬ LÝ SỐ (1, 21st, 2024, 3.14, 1,000...): Web Speech API đọc số
+  //     thành TỪ tiếng Anh (vd "1" đọc là "one"), nên IPA/nghĩa cũng phải
+  //     dựa trên cách ĐỌC đó chứ không phải ký tự số. Tự chuyển số sang
+  //     chữ (tiếng Anh + tiếng Việt) hoàn toàn cục bộ, không cần gọi mạng.
+  // ----------------------------------------------------------------------
+  const ENGLISH_ONES = ["zero","one","two","three","four","five","six","seven","eight","nine"];
+  const ENGLISH_TEENS = ["ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen"];
+  const ENGLISH_TENS = ["","","twenty","thirty","forty","fifty","sixty","seventy","eighty","ninety"];
+  const ENGLISH_SCALES = ["","thousand","million","billion","trillion"];
+
+  function threeDigitToEnglish(n) {
+    const words = [];
+    const h = Math.floor(n / 100), rest = n % 100;
+    if (h) words.push(ENGLISH_ONES[h], "hundred");
+    if (rest) {
+      if (rest < 10) words.push(ENGLISH_ONES[rest]);
+      else if (rest < 20) words.push(ENGLISH_TEENS[rest - 10]);
+      else {
+        const t = Math.floor(rest / 10), o = rest % 10;
+        // Đẩy riêng 2 từ (vd "twenty", "four") thay vì ghép gạch nối
+        // "twenty-four" — vì từ điển IPA tra theo TỪNG TỪ đơn, không có
+        // mục ghép gạch nối.
+        if (o) { words.push(ENGLISH_TENS[t], ENGLISH_ONES[o]); } else { words.push(ENGLISH_TENS[t]); }
+      }
+    }
+    return words;
+  }
+  function intToEnglishWords(n) {
+    if (n === 0) return "zero";
+    if (n < 0) return "minus " + intToEnglishWords(-n);
+    const groups = [];
+    let x = n;
+    while (x > 0) { groups.push(x % 1000); x = Math.floor(x / 1000); }
+    const parts = [];
+    for (let i = groups.length - 1; i >= 0; i--) {
+      if (groups[i] === 0) continue;
+      const words = threeDigitToEnglish(groups[i]);
+      if (ENGLISH_SCALES[i]) words.push(ENGLISH_SCALES[i]);
+      parts.push(words.join(" "));
+    }
+    return parts.join(" ") || "zero";
+  }
+  const ORDINAL_IRREGULAR = { "one": "first", "two": "second", "three": "third", "five": "fifth", "eight": "eighth", "nine": "ninth", "twelve": "twelfth" };
+  function wordToOrdinal(word) {
+    if (ORDINAL_IRREGULAR[word]) return ORDINAL_IRREGULAR[word];
+    if (word.endsWith("y")) return word.slice(0, -1) + "ieth";
+    return word + "th";
+  }
+
+  const VIET_ONES = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"];
+  function threeDigitToVietnamese(n, hasHigherGroup) {
+    const h = Math.floor(n / 100), rest = n % 100;
+    const words = [];
+    if (h > 0 || hasHigherGroup) words.push(VIET_ONES[h] || "không", "trăm");
+    if (rest > 0) {
+      const t = Math.floor(rest / 10), o = rest % 10;
+      if (t === 0) {
+        if (h > 0 || hasHigherGroup) words.push("linh");
+        words.push(VIET_ONES[o]);
+      } else if (t === 1) {
+        words.push("mười");
+        if (o === 5) words.push("lăm"); else if (o > 0) words.push(VIET_ONES[o]);
+      } else {
+        words.push(VIET_ONES[t], "mươi");
+        if (o === 1) words.push("mốt");
+        else if (o === 5) words.push("lăm");
+        else if (o === 4) words.push("tư");
+        else if (o > 0) words.push(VIET_ONES[o]);
+      }
+    }
+    return words;
+  }
+  const VIET_SCALES = ["", "nghìn", "triệu", "tỷ"];
+  function intToVietnameseWords(n) {
+    if (n === 0) return "không";
+    if (n < 0) return "âm " + intToVietnameseWords(-n);
+    const groups = [];
+    let x = n;
+    while (x > 0) { groups.push(x % 1000); x = Math.floor(x / 1000); }
+    const parts = [];
+    for (let i = groups.length - 1; i >= 0; i--) {
+      if (groups[i] === 0) continue;
+      const hasHigher = i < groups.length - 1;
+      const words = threeDigitToVietnamese(groups[i], hasHigher);
+      if (VIET_SCALES[i]) words.push(VIET_SCALES[i]);
+      parts.push(words.join(" "));
+    }
+    return parts.join(" ") || "không";
+  }
+
+  // Phân tích 1 token số (vd "2024", "1,000", "3.14", "21st") thành:
+  // - englishWords: mảng các từ tiếng Anh (để tra IPA từng từ qua CMUdict)
+  // - vietnamese: chuỗi nghĩa tiếng Việt
+  const CURRENCY_SYMBOLS = {
+    "$": { en: "dollar", vi: "đô la" }, "€": { en: "euro", vi: "euro" },
+    "£": { en: "pound", vi: "bảng Anh" }, "¥": { en: "yen", vi: "yên" }, "₫": { en: "dong", vi: "đồng" }
+  };
+
+  function numberTokenToWords(token) {
+    // Bóc tách ký hiệu đứng TRƯỚC con số (vd "$" trong "$3.14", "#" trong
+    // "#5") — không phải một phần của con số, nhưng cần đọc kèm nghĩa
+    // (ví dụ "$3" đọc là "three dollars", "#5" đọc là "number five").
+    let leadingSymbol = null;
+    const symbolMatch = token.match(/^([$€£¥₫#])/);
+    let rest = token;
+    if (symbolMatch) { leadingSymbol = symbolMatch[1]; rest = token.slice(1); }
+
+    const m = rest.match(/^([\d,.]+)(st|nd|rd|th)$/i);
+    let numPart = rest, ordinalSuffix = null;
+    if (m) { numPart = m[1]; ordinalSuffix = m[2].toLowerCase(); }
+    numPart = numPart.replace(/,/g, "");
+    const isDecimal = numPart.includes(".") && !ordinalSuffix;
+    let intPart = numPart, decPart = null;
+    if (isDecimal) {
+      const parts = numPart.split(".");
+      intPart = parts[0] || "0";
+      decPart = parts[1] || "";
+    } else {
+      intPart = numPart.replace(/\./g, ""); // "." lạc trong số thứ tự (hiếm) -> bỏ
+    }
+    const n = parseInt(intPart, 10);
+    if (isNaN(n)) return null;
+
+    let englishWords = intToEnglishWords(n).split(" ");
+    let vietnamese = intToVietnameseWords(n);
+
+    if (decPart) {
+      englishWords = englishWords.concat(["point"], decPart.split("").map(d => ENGLISH_ONES[parseInt(d, 10)] || ""));
+      vietnamese += " phẩy " + decPart.split("").map(d => VIET_ONES[parseInt(d, 10)] || "").join(" ");
+    }
+    if (ordinalSuffix && !decPart) {
+      const lastIdx = englishWords.length - 1;
+      englishWords[lastIdx] = wordToOrdinal(englishWords[lastIdx]);
+      vietnamese = "thứ " + vietnamese;
+    }
+
+    if (leadingSymbol === "#") {
+      englishWords = ["number"].concat(englishWords);
+      vietnamese = "số " + vietnamese;
+    } else if (CURRENCY_SYMBOLS[leadingSymbol]) {
+      const cur = CURRENCY_SYMBOLS[leadingSymbol];
+      englishWords = englishWords.concat([n === 1 ? cur.en : cur.en + "s"]);
+      vietnamese += " " + cur.vi;
+    }
+
+    return { englishWords: englishWords.filter(Boolean), vietnamese };
+  }
+
+  // Dựng 1 "number-cell" giống hệt giao diện word-cell nhưng IPA/nghĩa được
+  // tính cục bộ (không gọi mạng) từ cách đọc số thành chữ ở trên.
+  function createNumberCell(rawToken, start, end) {
+    const cell = document.createElement("span");
+    cell.className = "word-cell";
+    cell.dataset.start = start;
+    cell.dataset.end = end;
+    cell.dataset.isNumber = "1";
+    cell.title = "Bấm để nghe riêng số này";
+
+    const enEl = document.createElement("span");
+    enEl.className = "word-en";
+    enEl.textContent = rawToken;
+
+    const ipaEl = document.createElement("span");
+    ipaEl.className = "word-ipa";
+    ipaEl.innerHTML = `<span class="spinner"></span>`;
+
+    const viEl = document.createElement("span");
+    viEl.className = "word-vi";
+    viEl.innerHTML = `<span class="spinner"></span>`;
+
+    const infoBtn = document.createElement("button");
+    infoBtn.className = "word-info-btn";
+    infoBtn.setAttribute("aria-label", "Xem đầy đủ nghĩa tiếng Việt của số này");
+    infoBtn.setAttribute("data-tip", "Xem đầy đủ");
+    infoBtn.innerHTML = `<i data-lucide="info" class="w-full h-full"></i>`;
+    infoBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      showWordDetailPopover(cell, rawToken);
+    });
+
+    cell.appendChild(enEl);
+    cell.appendChild(ipaEl);
+    cell.appendChild(viEl);
+    cell.appendChild(infoBtn);
+
+    cell.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const spoken = numberTokenToWords(rawToken);
+      speakSingleWord(cell, spoken ? spoken.englishWords.join(" ") : rawToken);
+    });
+    cell.addEventListener("dblclick", (e) => {
+      e.stopPropagation();
+      const newIpa = window.prompt(`Sửa IPA cho "${rawToken}":`, cell.dataset.ipa || "");
+      if (newIpa !== null && newIpa.trim()) { cell.dataset.ipa = newIpa.trim(); ipaEl.textContent = newIpa.trim(); cell.dataset.ipaOk = "1"; }
+      const newVi = window.prompt(`Sửa nghĩa tiếng Việt cho "${rawToken}":`, cell.dataset.viFull || cell.dataset.vi || "");
+      if (newVi !== null && newVi.trim()) {
+        const full = newVi.trim();
+        cell.dataset.viFull = full; cell.dataset.vi = shortenViText(full);
+        viEl.textContent = cell.dataset.vi; cell.dataset.viOk = "1";
+      }
+      if (cell.dataset.ipaOk === "1" && cell.dataset.viOk === "1") { cell.classList.remove("cell-issue"); updateWarningBanner(); }
+    });
+
+    return { cell, enEl, ipaEl, viEl, rawWord: rawToken, start, end, isNumber: true };
+  }
+
+  // ----------------------------------------------------------------------
+  // 9c. POPOVER CHI TIẾT TỪ — hiện ĐẦY ĐỦ Anh + IPA + nghĩa tiếng Việt
+  //     (không rút gọn) khi bấm icon "i" cạnh 1 ô-từ. Dùng CHUNG 1 phần tử
+  //     popover cho cả trang, định vị lại theo vị trí ô vừa bấm mỗi lần mở.
+  // ----------------------------------------------------------------------
+  function showWordDetailPopover(cell, rawWord) {
+    wordDetailEn.textContent = rawWord;
+    wordDetailIpa.textContent = cell.dataset.ipa ? `/${cell.dataset.ipa.replace(/^\/|\/$/g, "")}/` : "(chưa có IPA)";
+    wordDetailVi.textContent = cell.dataset.viFull || cell.dataset.vi || "(chưa có nghĩa)";
+    wordDetailPopover.classList.remove("hidden");
+    if (window.lucide) lucide.createIcons({ root: wordDetailPopover });
+
+    // Định vị NGAY DƯỚI ô-từ vừa bấm, tự co vào trong nếu gần sát mép phải/
+    // dưới màn hình (không để popover trồi ra ngoài viewport, nhất là trên
+    // mobile màn hình hẹp).
+    const r = cell.getBoundingClientRect();
+    const popW = wordDetailPopover.offsetWidth || 256;
+    const popH = wordDetailPopover.offsetHeight || 120;
+    let left = r.left;
+    let top = r.bottom + 8;
+    if (left + popW > window.innerWidth - 8) left = window.innerWidth - popW - 8;
+    if (left < 8) left = 8;
+    if (top + popH > window.innerHeight - 8) top = r.top - popH - 8; // không đủ chỗ dưới -> bật lên trên
+    if (top < 8) top = 8;
+    wordDetailPopover.style.left = `${left}px`;
+    wordDetailPopover.style.top = `${top}px`;
+  }
+
+  function hideWordDetailPopover() {
+    wordDetailPopover.classList.add("hidden");
+  }
+
+  wordDetailCloseBtn.addEventListener("click", hideWordDetailPopover);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideWordDetailPopover(); });
+  // Bấm ra ngoài popover (và không phải đúng icon "i" vừa mở nó) -> tự đóng
+  document.addEventListener("click", (e) => {
+    if (wordDetailPopover.classList.contains("hidden")) return;
+    if (wordDetailPopover.contains(e.target) || e.target.closest(".word-info-btn")) return;
+    hideWordDetailPopover();
+  });
+
+  // ----------------------------------------------------------------------
+  // 10. Dựng KHU VỰC VĂN BẢN CHÍNH: với mỗi câu, tách thành các "token"
+  //     (từ, SỐ, hoặc dấu câu). Mỗi TỪ/SỐ trở thành 1 ô 3 dòng riêng; dấu
+  //     câu được gắn liền vào cuối ô trước đó (không tạo ô riêng, để câu
+  //     đọc tự nhiên: "beautiful." vẫn liền nhau, không tách rời).
+  // ----------------------------------------------------------------------
+  function buildWordCellsForSentence(item) {
+    const row = document.createElement("div");
+    row.className = "sentence-row";
+
+    // Thứ tự alternation QUAN TRỌNG: số (kèm dấu thập phân/phân cách nghìn/
+    // hậu tố thứ tự st,nd,rd,th) phải được bắt TRƯỚC nhóm chữ cái, nếu
+    // không "1" sẽ rơi vào nhánh dấu câu và bị dính vào từ trước (lỗi đã
+    // gặp thực tế: "in 1 day" hiển thị sai thành "in1").
+    // Viết tắt nhiều dấu chấm kiểu "e.g.", "i.e.", "a.m.", "p.m." (chữ-chấm-
+    // chữ-chấm, KHÔNG có khoảng trắng ở giữa) phải bắt làm 1 TOKEN DUY NHẤT
+    // — đặt lên ĐẦU alternation (ưu tiên cao nhất) để không bị nhánh chữ
+    // cái đơn [A-Za-z']+ bắt mất "e" và "g" thành 2 ô riêng (lỗi thực tế đã
+    // gặp). Số có thể có dấu ":" (giờ "3:30") hoặc "/" (ngày "12/25/2026")
+    // làm dấu phân cách bên trong, không chỉ "." và "," như trước.
+    const tokenRegex = /[A-Za-z]+(?:\.[A-Za-z]+)+\.?|[0-9]+(?:[.,:/][0-9]+)*(?:st|nd|rd|th)?|[A-Za-z']+|[^A-Za-z0-9']+/gi;
+    let match;
+    // Thu thập TOÀN BỘ token trước (mảng), để có thể "nhìn trước" token kế
+    // tiếp — cần thiết cho ký hiệu tiền tệ (vd "$" trong "$3.14") phải gắn
+    // vào SỐ phía SAU chứ không phải từ phía TRƯỚC.
+    const tokens = [];
+    while ((match = tokenRegex.exec(item.sentence)) !== null) {
+      const token = match[0];
+      const start = match.index;
+      let type = "punct";
+      if (/^[0-9]/.test(token)) type = "number";
+      else if (/[A-Za-z']/.test(token)) type = "word";
+      tokens.push({ token, start, end: start + token.length, type });
+    }
+
+    const wordCells = [];
+    const numberCells = [];
+    let lastCellData = null;
+    let prefixBuffer = "";
+
+    for (let i = 0; i < tokens.length; i++) {
+      const { token, start, end, type } = tokens[i];
+
+      if (type === "number") {
+        const built = createNumberCell(prefixBuffer + token, start, end);
+        prefixBuffer = "";
+        row.appendChild(built.cell);
+        numberCells.push(built);
+        lastCellData = built;
+      } else if (type === "word") {
+        const built = createWordCell(prefixBuffer + token, start, end);
+        prefixBuffer = "";
+        row.appendChild(built.cell);
+        wordCells.push(built);
+        lastCellData = built;
+      } else {
+        const trimmed = token.trim();
+        if (trimmed) {
+          // 1) Ký hiệu tiền tệ/thứ tự/NGOẶC MỞ đứng NGAY SÁT (không khoảng
+          //    trắng) trước 1 từ/số (vd "$" trong "$3.14", "(" trong "(you"
+          //    thuộc về TOKEN PHÍA SAU, không phải từ đứng trước — gắn làm
+          //    TIỀN TỐ cho token kế tiếp thay vì dính nhầm vào từ trước
+          //    (lỗi thực tế đã gặp: "you(" khi văn bản có "you (games...").
+          const nextTok = tokens[i + 1];
+          const isOpeningPrefix = /^[$€£¥₫#([{]+$/.test(trimmed) && nextTok && (nextTok.type === "number" || nextTok.type === "word") && nextTok.start === end;
+
+          // 2) Gạch ngang ĐỨNG RIÊNG dùng làm dấu ngắt câu (vd "games – does",
+          //    "report — which") — có khoảng trắng ở CẢ HAI BÊN trong văn bản
+          //    gốc (khác với gạch nối ghép từ kiểu "well-known" không có
+          //    khoảng trắng). Loại dấu ngắt câu này không thuộc về từ nào cả,
+          //    tự động BỎ HẲN (không gắn vào từ trước lẫn từ sau) để tránh
+          //    dính rác kiểu "games–".
+          const isFloatingDash = /^[-–—]+$/.test(trimmed) && /^\s/.test(token) && /\s$/.test(token);
+
+          if (isFloatingDash) {
+            // bỏ qua hoàn toàn — không gắn vào đâu cả
+          } else if (isOpeningPrefix) {
+            prefixBuffer += trimmed;
+          } else if (lastCellData) {
+            lastCellData.enEl.textContent += trimmed;
+          } else {
+            prefixBuffer += trimmed;
+          }
+        }
+        // Khoảng trắng thuần được bỏ qua — khoảng cách giữa các ô
+        // đã do CSS flex-wrap (margin trên .word-cell) đảm nhiệm.
+      }
+    }
+
+    return { row, wordCells, numberCells };
+  }
+
+  // Dựng KHU VỰC VĂN BẢN CHÍNH theo TỪNG LÔ (batch), không dựng hết 1 lần —
+  // với văn bản rất dài (hàng trăm/ngàn câu), dựng toàn bộ DOM trong 1 vòng
+  // lặp đồng bộ sẽ làm trình duyệt "đứng hình" một nhịp. Chia nhỏ + nhường
+  // lại cho trình duyệt vẽ hình (requestAnimationFrame) giữa các lô giúp
+  // mượt hơn nhiều, NHƯNG kết quả hiển thị vẫn là 1 khối văn bản liền mạch
+  // y hệt như trước — người dùng không thấy sự khác biệt về cách chia lô
+  // này, chỉ thấy trang phản hồi nhanh hơn.
+  async function buildTextArea(items) {
+    fullTextBlock.innerHTML = "";
+    allWordCells = [];
+    allNumberCells = [];
+    let currentParaWrap = null;
+    let lastParagraphIndex = null;
+    const BATCH_SIZE = 25;
+    let sinceYield = 0;
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.paragraphIndex !== lastParagraphIndex) {
+        currentParaWrap = document.createElement("div");
+        currentParaWrap.className = "space-y-3 pb-6 mb-6 border-b border-dashed border-slate-200 dark:border-slate-800 last:border-0 last:mb-0 last:pb-0";
+        fullTextBlock.appendChild(currentParaWrap);
+        lastParagraphIndex = item.paragraphIndex;
+      }
+
+      const sentenceBlock = document.createElement("div");
+      sentenceBlock.className = "sentence-block flex items-start";
+
+      const playBtn = document.createElement("button");
+      playBtn.className = "sentence-play-btn";
+      playBtn.setAttribute("aria-label", "Nghe cả câu này");
+      playBtn.setAttribute("data-tip", "Nghe câu");
+      playBtn.dataset.playing = "0";
+      playBtn.innerHTML = `<i data-lucide="volume-2" class="w-3.5 h-3.5"></i><span class="sentence-btn-label">Nghe</span>`;
+      // Khi câu này đang được đọc, nút tự chuyển thành nút DỪNG — để người
+      // dùng luôn có thể dừng ngay tại đúng vị trí đang đọc, không cần cuộn
+      // lên đầu trang tìm thanh công cụ (vấn đề thực tế đã gặp với văn bản dài).
+      // Bấm play ở 1 câu bất kỳ = đọc TIẾP TỤC từ câu đó đến hết văn bản
+      // (giống bấm "Đọc toàn bộ" nhưng bắt đầu từ đây), không chỉ đọc 1 câu
+      // rồi dừng — để còn phối hợp đúng với nút Lặp lại bên cạnh.
+      playBtn.addEventListener("click", () => {
+        if (playBtn.dataset.playing === "1") { stopAll(); }
+        else if (!isPlayingAll) { playAllFrom(i); }
+      });
+
+      // Nút LẶP LẠI LIÊN TỤC riêng cho câu này — bấm vào: BẬT lặp (icon
+      // chuyển màu active) và đọc đi đọc lại đúng câu này mãi, không tự
+      // chuyển sang câu kế tiếp. Bấm lại lần nữa: TẮT lặp — nếu đang trong
+      // luồng đọc tuần tự, sẽ tự đọc tiếp các câu phía dưới cho đến hết.
+      const repeatBtn = document.createElement("button");
+      repeatBtn.className = "sentence-repeat-btn";
+      repeatBtn.dataset.active = "0";
+      repeatBtn.setAttribute("aria-label", "Lặp lại liên tục câu này");
+      repeatBtn.setAttribute("data-tip", "Lặp câu");
+      repeatBtn.innerHTML = `<i data-lucide="repeat" class="w-3.5 h-3.5"></i><span class="sentence-btn-label">Lặp</span>`;
+      repeatBtn.addEventListener("click", () => {
+        const turnOn = repeatBtn.dataset.active !== "1";
+        if (turnOn) {
+          const alreadyPlayingThisItem = isPlayingAll && playBtn.dataset.playing === "1";
+          if (!alreadyPlayingThisItem) {
+            // Câu này chưa phải câu đang đọc (hoặc không có gì đang đọc) ->
+            // dừng mọi phát âm khác, rồi bắt đầu đọc + lặp ngay tại đây.
+            stopAll();
+            setSentenceRepeatState(item, true);
+            playAllFrom(i);
+          } else {
+            // Đang đúng là câu này được đọc trong luồng tuần tự -> chỉ cần
+            // bật cờ, vòng lặp đọc hiện tại sẽ tự phát hiện và lặp lại.
+            setSentenceRepeatState(item, true);
+          }
+        } else {
+          // Tắt lặp: luồng đọc (nếu có) sẽ tự đọc tiếp các câu phía dưới.
+          setSentenceRepeatState(item, false);
+        }
+      });
+
+      const { row, wordCells, numberCells } = buildWordCellsForSentence(item);
+      // Gộp cả 2 loại ô theo đúng vị trí xuất hiện trong câu (để copy/export
+      // và các danh sách phụ thuộc thứ tự hiển thị đúng như văn bản gốc).
+      const allCellsInOrder = wordCells.concat(numberCells).sort((a, b) => a.start - b.start);
+
+      // Ẩn/hiện tiếng Anh gốc, IPA hoặc nghĩa CHỈ RIÊNG câu này — độc lập với
+      // 3 nút ẩn/hiện toàn cục trên thanh công cụ đọc (nút toàn cục ẩn hết,
+      // nút ở đây chỉ ảnh hưởng câu này, tiện khi chỉ muốn tự kiểm tra 1-2
+      // câu cụ thể). Icon "type" (chữ) cho tiếng Anh, "captions" (phụ đề/
+      // chú thích) cho IPA, "languages" (biểu tượng dịch) cho nghĩa.
+      const enToggleBtn = document.createElement("button");
+      enToggleBtn.className = "sentence-toggle-btn";
+      enToggleBtn.setAttribute("aria-label", "Ẩn tiếng Anh gốc của riêng câu này");
+      enToggleBtn.setAttribute("data-tip", "Ẩn/hiện Anh");
+      enToggleBtn.innerHTML = `<i data-lucide="type" class="w-3 h-3"></i><span class="sentence-btn-label">Anh</span>`;
+      enToggleBtn.addEventListener("click", () => {
+        const hide = !sentenceBlock.classList.contains("en-hidden-local");
+        sentenceBlock.classList.toggle("en-hidden-local", hide);
+        enToggleBtn.classList.toggle("is-off", hide);
+        enToggleBtn.setAttribute("aria-label", hide ? "Đang ẩn tiếng Anh câu này — bấm để hiện lại" : "Ẩn tiếng Anh gốc của riêng câu này");
+      });
+
+      const ipaToggleBtn = document.createElement("button");
+      ipaToggleBtn.className = "sentence-toggle-btn";
+      ipaToggleBtn.setAttribute("aria-label", "Ẩn phiên âm IPA của riêng câu này");
+      ipaToggleBtn.setAttribute("data-tip", "Ẩn/hiện IPA");
+      ipaToggleBtn.innerHTML = `<i data-lucide="captions" class="w-3 h-3"></i><span class="sentence-btn-label">IPA</span>`;
+      ipaToggleBtn.addEventListener("click", () => {
+        const hide = !sentenceBlock.classList.contains("ipa-hidden-local");
+        sentenceBlock.classList.toggle("ipa-hidden-local", hide);
+        ipaToggleBtn.classList.toggle("is-off", hide);
+        ipaToggleBtn.setAttribute("aria-label", hide ? "Đang ẩn IPA câu này — bấm để hiện lại" : "Ẩn phiên âm IPA của riêng câu này");
+      });
+
+      const viToggleBtn = document.createElement("button");
+      viToggleBtn.className = "sentence-toggle-btn";
+      viToggleBtn.setAttribute("aria-label", "Ẩn nghĩa tiếng Việt của riêng câu này");
+      viToggleBtn.setAttribute("data-tip", "Ẩn/hiện Nghĩa");
+      viToggleBtn.innerHTML = `<i data-lucide="languages" class="w-3 h-3"></i><span class="sentence-btn-label">Nghĩa</span>`;
+      viToggleBtn.addEventListener("click", () => {
+        const hide = !sentenceBlock.classList.contains("vi-hidden-local");
+        sentenceBlock.classList.toggle("vi-hidden-local", hide);
+        if (hide) hideWordDetailPopover(); // ẩn nghĩa câu này thì đóng luôn popover chi tiết đang mở (nếu có)
+        viToggleBtn.classList.toggle("is-off", hide);
+        viToggleBtn.setAttribute("aria-label", hide ? "Đang ẩn nghĩa câu này — bấm để hiện lại" : "Ẩn nghĩa tiếng Việt của riêng câu này");
+      });
+
+      // Gom 5 nút điều khiển thành 1 cột 2 HÀNG (Nghe/Lặp ở trên, Anh/IPA/
+      // Nghĩa ở dưới) thay vì xếp ngang 1 hàng dài — tận dụng khoảng trống
+      // bên dưới 2 nút tròn vốn đang bỏ trống (do khối từ bên cạnh cao hơn).
+      const controlsCol = document.createElement("div");
+      controlsCol.className = "sentence-controls-col";
+      const controlsRow1 = document.createElement("div");
+      controlsRow1.className = "sentence-controls-row";
+      controlsRow1.appendChild(playBtn);
+      controlsRow1.appendChild(repeatBtn);
+      const controlsRow2 = document.createElement("div");
+      controlsRow2.className = "sentence-controls-row";
+      controlsRow2.appendChild(enToggleBtn);
+      controlsRow2.appendChild(ipaToggleBtn);
+      controlsRow2.appendChild(viToggleBtn);
+      controlsCol.appendChild(controlsRow1);
+      controlsCol.appendChild(controlsRow2);
+
+      sentenceBlock.appendChild(controlsCol);
+      sentenceBlock.appendChild(row);
+      currentParaWrap.appendChild(sentenceBlock);
+
+      item.sentenceBlockEl = sentenceBlock;
+      item.playBtnEl = playBtn;                            // để chuyển đổi icon play/stop khi đang đọc
+      item.repeatBtnEl = repeatBtn;
+      item.repeatActive = false;                            // trạng thái lặp liên tục của câu này
+      item.wordSpans = allCellsInOrder.map(w => w.cell);  // dùng cho speakItem/highlight (cả từ lẫn số)
+      item.wordCellData = allCellsInOrder;                 // dữ liệu đầy đủ (en/ipa/vi element) theo đúng thứ tự
+      allWordCells.push(...wordCells);
+      allNumberCells.push(...numberCells);
+
+      sinceYield++;
+      if (sinceYield >= BATCH_SIZE) {
+        sinceYield = 0;
+        if (window.lucide) lucide.createIcons({ root: fullTextBlock });
+        // Nhường lại vòng lặp sự kiện cho trình duyệt xử lý việc khác giữa
+        // các lô. Dùng setTimeout (không dùng requestAnimationFrame) vì rAF
+        // bị trình duyệt TẠM DỪNG HẲN khi tab không hiển thị/không active
+        // (tiết kiệm pin) — nếu dùng rAF, việc xử lý văn bản dài sẽ bị
+        // "treo" vô thời hạn nếu người dùng chuyển sang tab khác giữa lúc
+        // đang xử lý. setTimeout vẫn chạy bình thường trong mọi trường hợp.
+        await new Promise(r => setTimeout(r, 0));
+      }
+    }
+    if (window.lucide) lucide.createIcons({ root: fullTextBlock });
+  }
+
+  // ----------------------------------------------------------------------
+  // 11. (Đã bỏ banner cảnh báo "X từ chưa tra IPA/nghĩa" theo yêu cầu) —
+  //     giữ lại hàm rỗng để các nơi gọi updateWarningBanner() không lỗi.
+  // ----------------------------------------------------------------------
+  function updateWarningBanner() { /* đã bỏ banner, không làm gì */ }
+  function __unused_updateWarningBanner_old() {
+    const allCells = allWordCells.concat(allNumberCells);
+    const failedCount = allCells.filter(w => w.cell.dataset.ipaOk !== "1" || w.cell.dataset.viOk !== "1").length;
+    if (failedCount === 0) {
+      warningBanner.classList.add("hidden");
+      warningBanner.classList.remove("flex");
+      return;
+    }
+    if (translateNetworkDown || ipaNetworkDown) {
+      // Lý do CỤ THỂ hơn khi do mạng bị chặn/mất kết nối — giúp người dùng
+      // hiểu đây không phải lỗi app, mà do không kết nối được tới dịch vụ
+      // dịch/IPA dự phòng qua mạng (thường do mạng/VPN/tường lửa chặn).
+      const parts = [];
+      if (translateNetworkDown) parts.push("dịch tiếng Việt (Google Translate)");
+      if (ipaNetworkDown) parts.push("tra IPA dự phòng");
+      warningBannerText.textContent =
+        `Không kết nối được tới dịch vụ ${parts.join(" và ")} qua mạng, nên ${failedCount}/${allWordCells.length} từ bị thiếu. ` +
+        `Kiểm tra lại mạng/tường lửa rồi bấm "Xử lý văn bản" lại, hoặc nhấp đúp vào từ đó để tự sửa tay IPA/nghĩa.`;
+    } else {
+      warningBannerText.textContent =
+        `${failedCount}/${allWordCells.length} từ chưa tra IPA hoặc nghĩa tiếng Việt được đầy đủ. ` +
+        `Những từ này có gạch chân chấm đỏ — nhấp đúp (double-click) vào từ đó để sửa tay IPA/nghĩa.`;
+    }
+    warningBanner.classList.remove("hidden");
+    warningBanner.classList.add("flex");
+  }
+
+  // ----------------------------------------------------------------------
+  // 12. Xử lý chính: tách câu -> dựng word-cell cho từng từ -> gọi API
+  //     IPA + dịch THEO TỪNG TỪ, cập nhật dần vào từng cell.
+  // ----------------------------------------------------------------------
+  async function processText() {
+    clearNeedsReprocess();
+    // Thử lại mạng từ đầu mỗi lần bấm "Xử lý văn bản" mới — nếu lần trước
+    // mạng tới IPA/dịch bị chặn nhưng lần này đã có mạng lại, vẫn nên thử.
+    ipaNetworkDown = false;
+    translateNetworkDown = false;
+    const text = inputText.value;
+    const entries = splitIntoParagraphsAndSentences(text);
+    const units = groupSentences(entries, groupSize);
+
+    fullTextBlock.innerHTML = "";
+    statusEl.textContent = "";
+    currentItems = [];
+    allWordCells = [];
+    allNumberCells = [];
+    resultsToolbar.classList.add("hidden");
+    resultsToolbar.classList.remove("flex");
+    printArea.classList.add("hidden"); // chưa có dữ liệu -> ẩn luôn khung "Văn bản · IPA · Dịch nghĩa"
+    stopAll();
+
+    if (units.length === 0) {
+      statusEl.textContent = "Vui lòng dán đoạn văn tiếng Anh trước khi xử lý.";
+      return;
+    }
+
+    currentItems = units.map((unit) => ({ sentence: unit.sentence, paragraphIndex: unit.paragraphIndex }));
+
+    await buildTextArea(currentItems);
+
+    const totalWords = allWordCells.length + allNumberCells.length;
+    processBtn.disabled = true;
+
+    // ------------------------------------------------------------------
+    // TỐI ƯU TỐC ĐỘ: gom các từ TRÙNG LẶP (vd "the", "is" xuất hiện rất
+    // nhiều lần) thành 1 danh sách DUY NHẤT, rồi tra IPA + dịch SONG SONG
+    // (concurrency pool) thay vì tuần tự từng ô như trước — văn bản dài
+    // hàng trăm từ nhưng số từ KHÁC NHAU thường ít hơn nhiều, nên nhanh
+    // hơn rõ rệt. KHÁC VỚI TRƯỚC: kết quả được ÁP DỤNG NGAY cho mọi ô dùng
+    // từ đó ngay khi vừa tra xong (không đợi toàn bộ xong rồi mới hiện 1
+    // lần) — văn bản hiện dần từng phần, cảm giác nhanh hơn nhiều với văn
+    // bản dài, mà vẫn hiển thị liền mạch thành 1 khối như cũ.
+    // ------------------------------------------------------------------
+    // Chuẩn hoá để tra IPA/nghĩa: thường CHỈ GIỮ chữ cái + nháy đơn (bỏ hết
+    // số/dấu câu). NGOẠI LỆ: vài viết tắt nhiều dấu chấm phổ biến (e.g.,
+    // i.e., a.m., p.m.) phải GIỮ NGUYÊN dấu chấm làm khoá riêng — nếu không,
+    // "a.m." sẽ bị làm sạch thành "am" và VÔ TÌNH trùng với từ "am" (động từ
+    // "to be", nghĩa "là/thì/ở") hoàn toàn khác nghĩa (lỗi thực tế phát hiện
+    // khi rà soát: tra "a.m." ra nhầm nghĩa của "am").
+    const DOTTED_ABBR_KEYS = new Set(["e.g.", "i.e.", "a.m.", "p.m."]);
+    const cleanWord = (w) => {
+      const lw = w.toLowerCase();
+      if (DOTTED_ABBR_KEYS.has(lw)) return lw;
+      return w.replace(/[^A-Za-z']/g, "");
+    };
+
+    // Tra cứu nhanh: từ (key) -> danh sách TẤT CẢ ô đang dùng từ đó, để khi
+    // 1 từ tra xong có thể cập nhật NGAY LẬP TỨC mọi ô lặp lại cùng từ đó.
+    const wordKeyToCells = new Map();
+    allWordCells.forEach((w) => {
+      const key = cleanWord(w.rawWord).toLowerCase();
+      if (!key) return;
+      if (!wordKeyToCells.has(key)) wordKeyToCells.set(key, []);
+      wordKeyToCells.get(key).push(w);
+    });
+    const uniqueWords = [...wordKeyToCells.keys()];
+
+    function applyWordResult(key, ipa, vi) {
+      const cellsForWord = wordKeyToCells.get(key) || [];
+      cellsForWord.forEach((w) => {
+        if (ipa) { w.ipaEl.textContent = ipa; w.cell.dataset.ipa = ipa; w.cell.dataset.ipaOk = "1"; }
+        else { w.ipaEl.textContent = "?"; w.cell.dataset.ipaOk = "0"; }
+        if (vi) {
+          // Lưu bản ĐẦY ĐỦ (xem qua icon "i") + hiện bản RÚT GỌN trong ô
+          // cho gọn mắt (xem hàm shortenViText để biết lý do/cách rút gọn).
+          w.cell.dataset.viFull = vi;
+          const short = shortenViText(vi);
+          w.viEl.textContent = short; w.cell.dataset.vi = short; w.cell.dataset.viOk = "1";
+        }
+        else { w.viEl.textContent = "?"; w.cell.dataset.viOk = "0"; }
+        w.cell.classList.toggle("cell-issue", w.cell.dataset.ipaOk !== "1" || w.cell.dataset.viOk !== "1");
+      });
+    }
+
+    statusEl.innerHTML = `<span class="spinner"></span> Đang tra IPA &amp; dịch ${uniqueWords.length} từ khác nhau (trong tổng ${totalWords} từ)...`;
+
+    const CONCURRENCY = 3; // số request chạy song song — giảm sâu để tránh bị API miễn phí chặn khi văn bản dài
+    let nextIndex = 0;
+    let doneCount = 0;
+
+    async function worker(workerIdx) {
+      await new Promise(r => setTimeout(r, workerIdx * 200)); // rải điểm bắt đầu, tránh dồn request cùng lúc
+      while (true) {
+        const myIndex = nextIndex++;
+        if (myIndex >= uniqueWords.length) return;
+        const word = uniqueWords[myIndex];
+        const [ipa, vi] = await Promise.all([fetchWordIPA(word), translateWordToVietnamese(word)]);
+        applyWordResult(word, ipa, vi);
+        doneCount++;
+        if (doneCount % 5 === 0 || doneCount === uniqueWords.length) {
+          statusEl.innerHTML = `<span class="spinner"></span> Đang tra IPA &amp; dịch... (${doneCount}/${uniqueWords.length} từ khác nhau)`;
+        }
+      }
+    }
+
+    const workerCount = Math.min(CONCURRENCY, uniqueWords.length) || 1;
+    const wordsPromise = Promise.all(Array.from({ length: workerCount }, (_, idx) => worker(idx)));
+
+    // ------------------------------------------------------------------
+    // Xử lý các Ô SỐ song song với các ô từ ở trên (không cần gọi mạng cho
+    // IPA — ghép từ IPA sẵn có trong từ điển cho từng từ đọc ra; chỉ nghĩa
+    // tiếng Việt là tính cục bộ luôn, không cần dịch qua mạng).
+    // ------------------------------------------------------------------
+    async function resolveNumberCell(n) {
+      const spoken = numberTokenToWords(n.rawWord);
+      if (!spoken) {
+        n.ipaEl.textContent = "?"; n.viEl.textContent = "?";
+        n.cell.dataset.ipaOk = "0"; n.cell.dataset.viOk = "0";
+        n.cell.classList.add("cell-issue");
+        return;
+      }
+      const ipas = await Promise.all(spoken.englishWords.map(w => fetchWordIPA(w)));
+      const ipaJoined = ipas.filter(Boolean).join(" ");
+      n.ipaEl.textContent = ipaJoined || "?";
+      n.cell.dataset.ipa = ipaJoined;
+      n.cell.dataset.ipaOk = ipaJoined ? "1" : "0";
+
+      n.cell.dataset.viFull = spoken.vietnamese || "";
+      n.viEl.textContent = spoken.vietnamese || "?";
+      n.cell.dataset.vi = spoken.vietnamese;
+      n.cell.dataset.viOk = spoken.vietnamese ? "1" : "0";
+
+      if (n.cell.dataset.ipaOk !== "1" || n.cell.dataset.viOk !== "1") n.cell.classList.add("cell-issue");
+    }
+    const numbersPromise = Promise.all(allNumberCells.map(resolveNumberCell));
+
+    await Promise.all([wordsPromise, numbersPromise]);
+
+    updateWarningBanner();
+    statusEl.innerHTML = `<i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-500"></i> Hoàn tất! Đã xử lý ${units.length} câu / ${totalWords} từ (${uniqueWords.length} từ khác nhau).`;
+    if (window.lucide) lucide.createIcons({ root: statusEl });
+    processBtn.disabled = false;
+
+    resultsToolbar.classList.remove("hidden");
+    resultsToolbar.classList.add("flex");
+    printArea.classList.remove("hidden"); // đã có dữ liệu -> hiện khung "Văn bản · IPA · Dịch nghĩa"
+    resultsCountEl.textContent = `${units.length} câu · ${totalWords} từ`;
+    collapseInputCard(); // thu gọn khung nhập, đưa phần văn bản/IPA/nghĩa lên làm trọng tâm
+    saveState();
+  }
+
+  // ----------------------------------------------------------------------
+  // 13. Đọc toàn bộ tuần tự (từ 1 vị trí bất kỳ) + Dừng ngay + Lặp lại
+  // ----------------------------------------------------------------------
+  // Đọc tuần tự bắt đầu từ startIndex cho đến hết văn bản. Nếu 1 câu đang
+  // bật "Lặp lại liên tục" (item.repeatActive), câu đó được đọc đi đọc lại
+  // mãi — KHÔNG tự chuyển sang câu kế tiếp — cho đến khi người dùng tắt cờ
+  // đó (bấm lại nút Lặp lại) hoặc bấm Dừng; sau đó mới đọc tiếp các câu
+  // phía dưới như bình thường.
+  async function playAllFrom(startIndex) {
+    if (currentItems.length === 0 || isPlayingAll) return;
+    const myGen = ++playGeneration; // vô hiệu hoá NGAY mọi lượt đọc cũ đang chạy, kể cả khi cờ playAllCancelled bị lượt đó đọc trễ
+    isPlayingAll = true;
+    playAllCancelled = false;
+    playAllBtn.disabled = true;
+    // Hiệu ứng "spotlight" CHỈ trong chế độ tập trung đọc (focus mode): câu
+    // đang đọc sáng rõ, các câu còn lại + nút phụ tự hạ sáng xuống — xem
+    // CSS "body.focus-active.is-reading". Bật 1 LẦN cho cả lượt đọc (không
+    // bật/tắt theo từng câu riêng) để tránh nhấp nháy sáng-tối giữa các
+    // câu trong lúc nghỉ ngắn (sentence/paragraph pause).
+    document.body.classList.add("is-reading");
+
+    const sentencePauseMs = readNumberInput(sentencePauseInput, 0.4, 0, 10) * 1000;
+    const paragraphPauseMs = readNumberInput(paragraphPauseInput, 1.2, 0, 15) * 1000;
+
+    // Vòng ngoài: nếu "Lặp lại toàn bộ" đang bật, sau khi đọc hết văn bản
+    // thì quay lại đọc từ câu đầu tiên, lặp mãi cho đến khi tắt cờ hoặc
+    // bấm Dừng — giống hệt cách nút lặp lại RIÊNG TỪNG CÂU đã hoạt động.
+    let from = startIndex;
+    do {
+      for (let i = from; i < currentItems.length; i++) {
+        if (playAllCancelled || myGen !== playGeneration) break;
+        const item = currentItems[i];
+        if (item.sentenceBlockEl) item.sentenceBlockEl.scrollIntoView({ behavior: "smooth", block: "center" });
+
+        // Đọc câu này; nếu cờ lặp đang bật, đọc lại chính câu này liên tục
+        // (có khoảng nghỉ ngắn giữa các lần lặp — vừa nghe tự nhiên hơn, vừa
+        // là "van an toàn" chống vòng lặp quay vô tội vạ nếu phát âm lỗi liên tục).
+        while (true) {
+          await speakItem(item);
+          if (playAllCancelled || myGen !== playGeneration) break;
+          if (!item.repeatActive) break;
+          await cancellableSleep(Math.max(300, sentencePauseMs)); // tối thiểu 300ms dù người dùng đặt pause=0, tránh lặp quá dồn dập
+          if (playAllCancelled || myGen !== playGeneration || !item.repeatActive) break;
+        }
+        if (playAllCancelled || myGen !== playGeneration) break;
+
+        if (i < currentItems.length - 1) {
+          const next = currentItems[i + 1];
+          const pauseMs = (next.paragraphIndex !== item.paragraphIndex) ? paragraphPauseMs : sentencePauseMs;
+          await cancellableSleep(pauseMs);
+        }
+      }
+      if (playAllCancelled || myGen !== playGeneration) break;
+      from = 0; // lượt lặp kế tiếp (nếu còn bật) luôn bắt đầu lại từ câu đầu
+      if (repeatAllActive) await cancellableSleep(Math.max(300, paragraphPauseMs)); // tối thiểu 300ms, tránh lặp dồn dập nếu lỗi tức thì
+    } while (repeatAllActive && !playAllCancelled && myGen === playGeneration);
+
+    // Lượt đọc này đã bị 1 lượt MỚI HƠN thay thế (myGen lỗi thời) -> KHÔNG
+    // được dọn dẹp UI (isPlayingAll/playAllBtn/setRepeatAllState) vì lượt
+    // mới đang sở hữu các trạng thái đó; chỉ lượt đọc hiện hành mới được dọn.
+    if (myGen !== playGeneration) return;
+    isPlayingAll = false;
+    document.body.classList.remove("is-reading");
+    playAllBtn.disabled = false;
+    if (!playAllCancelled) setRepeatAllState(false); // đọc xong tự nhiên (không bị Dừng) mà không lặp nữa -> tắt nút lặp cho khớp trạng thái
+  }
+
+  function playAll() { return playAllFrom(0); }
+
+  // Bật/tắt chế độ "Lặp lại TOÀN BỘ văn bản liên tục" — khi bật: cả văn
+  // bản được đọc đi đọc lại mãi từ đầu đến cuối, không tự dừng; khi tắt:
+  // nếu đang đọc dở, đọc nốt lượt hiện tại rồi dừng tự nhiên (không lặp
+  // lại nữa), không cắt ngang câu đang phát.
+  function setRepeatAllState(active) {
+    repeatAllActive = active;
+    repeatAllBtn.classList.toggle("is-active", active);
+    repeatAllBtn.title = active ? "Đang lặp lại toàn bộ — bấm để tắt" : "Lặp lại toàn bộ văn bản liên tục";
+  }
+
+  function stopAll() {
+    playAllCancelled = true;
+    playGeneration++; // vô hiệu hoá ngay mọi lượt đọc đang chạy (kể cả đang ở sentence-level loop)
+    isPlayingAll = false;
+    document.body.classList.remove("is-reading"); // dừng ngay -> hết hiệu ứng spotlight, trả lại sáng bình thường
+    cancelPendingSleep();
+    window.speechSynthesis.cancel();
+    playAllBtn.disabled = false;
+    setRepeatAllState(false);
+    currentItems.forEach(item => {
+      if (item.sentenceBlockEl) item.sentenceBlockEl.classList.remove("active-playing");
+      if (item.wordSpans) item.wordSpans.forEach(cell => cell.classList.remove("speaking"));
+      setSentencePlayButtonState(item, false);
+      setSentenceRepeatState(item, false); // dừng hẳn = tắt luôn mọi trạng thái lặp đang bật
+    });
+  }
+
+  // Bấm "Lặp lại" trên thanh công cụ = BẬT/TẮT lặp lại toàn bộ văn bản liên
+  // tục, giống hệt cách nút lặp lại riêng từng câu đã hoạt động — KHÔNG chỉ
+  // là "đọc lại từ đầu 1 lần" như trước (đó là lỗi thực tế đã gặp).
+  function repeatAll() {
+    if (!repeatAllActive) {
+      // Nếu ĐANG đọc dở (playAll/play-từ-1-câu đang chạy) thì CHỈ bật cờ lặp,
+      // để lượt đọc hiện tại đi hết văn bản rồi tự lặp lại từ đầu (xem vòng
+      // while ở playAllFrom) — KHÔNG cắt ngang và đọc lại từ đầu ngay (lỗi
+      // thực tế đã gặp: bấm Lặp lại khi đang đọc giữa văn bản thì nhảy về
+      // câu 1 ngay, mất hết tiến độ đang đọc).
+      // Chỉ khi CHƯA đọc gì cả mới cần tự bắt đầu 1 lượt đọc mới từ đầu.
+      setRepeatAllState(true);
+      if (!isPlayingAll) playAllFrom(0);
+    } else {
+      setRepeatAllState(false); // để lượt đang đọc dở đọc nốt rồi tự dừng, không cắt ngang
+    }
+  }
+
+  // ----------------------------------------------------------------------
+  // 14. Copy / Export / In
+  // ----------------------------------------------------------------------
+  function buildExportText() {
+    return currentItems.map((item, i) => {
+      const wordsLine = (item.wordCellData || []).map(w =>
+        `${w.rawWord} [${w.cell.dataset.ipa || "?"}] - ${w.cell.dataset.viFull || w.cell.dataset.vi || "?"}`
+      ).join("\n  ");
+      return `Câu ${i + 1}: ${item.sentence}\n  ${wordsLine}\n`;
+    }).join("\n");
+  }
+
+  async function copyAll() {
+    const text = buildExportText();
+    try {
+      await navigator.clipboard.writeText(text);
+      statusEl.textContent = "Đã copy toàn bộ kết quả vào clipboard.";
+    } catch (e) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      statusEl.textContent = "Đã copy toàn bộ kết quả vào clipboard (fallback).";
+    }
+  }
+
+  function downloadAll() {
+    const text = buildExportText();
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "luyen-doc-tieng-anh.txt";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  // ----------------------------------------------------------------------
+  // 15. Gắn sự kiện
+  // ----------------------------------------------------------------------
+  processBtn.addEventListener("click", processText);
+  // Chọn 1 trong 8 bài mẫu (chia theo cấu trúc bài viết gốc) -> nạp ngay
+  // vào ô nhập, rồi tự đặt lại dropdown về trạng thái "Bài mẫu..." để lần
+  // sau vẫn chọn lại được cùng 1 số mà vẫn kích hoạt sự kiện "change".
+  sampleSelectEl.addEventListener("change", () => {
+    const idx = parseInt(sampleSelectEl.value, 10);
+    if (!isNaN(idx) && SAMPLE_TEXTS[idx - 1]) {
+      inputText.value = SAMPLE_TEXTS[idx - 1];
+      saveState();
+    }
+    sampleSelectEl.value = "";
+  });
+
+  clearBtn.addEventListener("click", () => {
+    inputText.value = "";
+    fullTextBlock.innerHTML = "";
+    statusEl.textContent = "";
+    resultsToolbar.classList.add("hidden");
+    resultsToolbar.classList.remove("flex");
+    printArea.classList.add("hidden"); // xoá hết -> ẩn lại khung "Văn bản · IPA · Dịch nghĩa"
+    currentItems = [];
+    allWordCells = [];
+    stopAll();
+    expandInputCard(); // xoá hết -> chắc chắn người dùng muốn nhập lại, mở khung nhập ra
+    saveState();
+  });
+
+  expandInputBtn.addEventListener("click", expandInputCard);
+
+  toggleEnBtn.addEventListener("click", () => { setShowEn(!showEn); saveState(); });
+  toggleIpaBtn.addEventListener("click", () => { setShowIpa(!showIpa); saveState(); });
+  toggleViBtn.addEventListener("click", () => { setShowVi(!showVi); saveState(); });
+
+  // Bản sao 3 mục ẩn/hiện trong popover "Thêm" — gọi ĐÚNG cùng hàm setShow*
+  // nên trạng thái luôn nhất quán dù bấm từ đâu; KHÔNG tự đóng menu sau khi
+  // bấm để người dùng tiện bật/tắt liên tiếp cả 3 mà không cần mở lại.
+  const toggleEnMenuBtn = document.getElementById("toggleEnMenuBtn");
+  const toggleIpaMenuBtn = document.getElementById("toggleIpaMenuBtn");
+  const toggleViMenuBtn = document.getElementById("toggleViMenuBtn");
+  if (toggleEnMenuBtn) toggleEnMenuBtn.addEventListener("click", () => { setShowEn(!showEn); saveState(); });
+  if (toggleIpaMenuBtn) toggleIpaMenuBtn.addEventListener("click", () => { setShowIpa(!showIpa); saveState(); });
+  if (toggleViMenuBtn) toggleViMenuBtn.addEventListener("click", () => { setShowVi(!showVi); saveState(); });
+
+  themeToggleBtn.addEventListener("click", () => {
+    const next = document.documentElement.classList.contains("dark") ? "light" : "dark";
+    applyTheme(next);
+    saveState();
+  });
+
+  // Popover chọn màu chủ đề — bấm để mở/đóng, tự đóng khi click ra ngoài
+  // hoặc chọn 1 màu bất kỳ.
+  const themePickerBtn = document.getElementById("themePickerBtn");
+  const themePickerMenu = document.getElementById("themePickerMenu");
+  renderThemeSwatches();
+  themePickerBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    themePickerMenu.classList.toggle("hidden");
+  });
+  document.addEventListener("click", (e) => {
+    if (!themePickerMenu.classList.contains("hidden") && !themePickerMenu.contains(e.target) && e.target !== themePickerBtn && !themePickerBtn.contains(e.target)) {
+      themePickerMenu.classList.add("hidden");
+    }
+  });
+
+  fontScaleToggleEl.querySelectorAll(".font-scale-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      setFontScale(btn.dataset.scale);
+      saveState();
+    });
+  });
+
+  rateInput.addEventListener("input", () => syncRangeLabel(rateInput, rateValue, "×"));
+  rateInput.addEventListener("change", () => { readNumberInput(rateInput, 1.0, 0.3, 2.5); saveState(); });
+  sentencePauseInput.addEventListener("input", () => syncRangeLabel(sentencePauseInput, sentencePauseValue, "s"));
+  sentencePauseInput.addEventListener("change", () => { readNumberInput(sentencePauseInput, 0.4, 0, 10); saveState(); });
+  paragraphPauseInput.addEventListener("input", () => syncRangeLabel(paragraphPauseInput, paragraphPauseValue, "s"));
+  paragraphPauseInput.addEventListener("change", () => { readNumberInput(paragraphPauseInput, 1.2, 0, 15); saveState(); });
+
+  groupSizeToggleEl.querySelectorAll(".group-size-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      setGroupSize(btn.dataset.size);
+      saveState();
+    });
+  });
+  inputText.addEventListener("input", saveState);
+
+  playAllBtn.addEventListener("click", playAll);
+  repeatAllBtn.addEventListener("click", repeatAll);
+  stopAllBtn.addEventListener("click", stopAll);
+  copyAllBtn.addEventListener("click", () => { copyAll(); moreActionsMenu.classList.add("hidden"); });
+  downloadBtn.addEventListener("click", () => { downloadAll(); moreActionsMenu.classList.add("hidden"); });
+  printBtn.addEventListener("click", () => { window.print(); moreActionsMenu.classList.add("hidden"); });
+  copyAllBtnDesktop.addEventListener("click", copyAll);
+  downloadBtnDesktop.addEventListener("click", downloadAll);
+  printBtnDesktop.addEventListener("click", () => window.print());
+
+  // Menu "Thêm" (Copy/Tải .txt/In) — bấm để mở/đóng, tự đóng khi click ra
+  // ngoài menu hoặc bấm 1 trong 3 mục bên trong.
+  moreActionsBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    moreActionsMenu.classList.toggle("hidden");
+  });
+  document.addEventListener("click", (e) => {
+    if (!moreActionsMenu.classList.contains("hidden") && !moreActionsMenu.contains(e.target) && e.target !== moreActionsBtn) {
+      moreActionsMenu.classList.add("hidden");
+    }
+  });
+
+  // ------------------------------------------------------------------
+  // CHẾ ĐỘ TOÀN MÀN HÌNH TẬP TRUNG ĐỌC: chuyển (không sao chép) #printArea
+  // (văn bản) vào overlay toàn màn hình, và chuyển CẢ #resultsToolbar
+  // (Đọc/Lặp/Dừng/ẩn-hiện...) xuống thanh cố định Ở ĐÁY overlay — vì đây
+  // CHÍNH LÀ các node DOM gốc (không phải bản sao), mọi listener/trạng thái
+  // (đang đọc câu nào, nút nào đang active...) được giữ nguyên 100% khi
+  // chuyển qua chuyển lại, không cần đồng bộ 2 nơi. Thoát bằng nút "Thoát",
+  // phím Esc, hoặc khi trình duyệt tự thoát fullscreen (vd người dùng bấm
+  // Esc ở cấp hệ thống) — lắng nghe "fullscreenchange" để luôn đồng bộ UI.
+  // ------------------------------------------------------------------
+  let printAreaOriginalParent = null, printAreaOriginalNext = null;
+  let toolbarOriginalParent = null, toolbarOriginalNext = null;
+
+  // Nút "Mở rộng"/"Thu nhỏ" (focusModeBtn) dùng CHUNG 1 nút cho cả vào và
+  // ra khỏi chế độ toàn màn hình — icon + nhãn chữ phải đổi động theo
+  // đúng trạng thái hiện tại để người dùng luôn biết bấm vào sẽ làm gì.
+  // Lưu ý: lucide.createIcons() thay <i data-lucide> bằng <svg> thật, nên
+  // phải ghi lại innerHTML của span bọc rồi render lại icon MỚI mỗi lần.
+  function updateFocusModeButtonUI() {
+    const wrap = document.getElementById("focusModeIconWrap");
+    const labelMobile = document.getElementById("focusModeLabelMobile");
+    const labelDesktop = document.getElementById("focusModeLabelDesktop");
+    wrap.innerHTML = `<i data-lucide="${isFocusMode ? "x" : "focus"}" class="w-4 h-4"></i>`;
+    labelMobile.textContent = isFocusMode ? "Thoát" : "Tập trung";
+    labelDesktop.textContent = isFocusMode ? "Thoát tập trung" : "Tập trung";
+    focusModeBtn.setAttribute("data-tip", isFocusMode ? "Thoát tập trung" : "Tập trung");
+    focusModeBtn.setAttribute("aria-label", isFocusMode ? "Thoát chế độ tập trung đọc" : "Mở chế độ tập trung đọc toàn màn hình");
+    if (window.lucide) lucide.createIcons({ root: wrap });
+  }
+
+  function enterFocusMode() {
+    if (isFocusMode) return;
+    isFocusMode = true;
+    printAreaOriginalParent = printArea.parentNode;
+    printAreaOriginalNext = printArea.nextSibling;
+    toolbarOriginalParent = resultsToolbar.parentNode;
+    toolbarOriginalNext = resultsToolbar.nextSibling;
+
+    focusContentArea.appendChild(printArea);
+    focusBottomBar.appendChild(resultsToolbar);
+    focusOverlay.classList.remove("hidden");
+    focusOverlay.classList.add("flex");
+    document.body.classList.add("overflow-hidden"); // chặn trang nền cuộn theo khi overlay đang mở
+    document.body.classList.add("focus-active"); // hook CSS: toolbar giờ ở ĐÁY màn hình, đổi hướng tooltip/popover
+    updateFocusModeButtonUI();
+
+    // Best-effort: xin trình duyệt vào fullscreen thật (ẩn luôn thanh địa
+    // chỉ/tab...); nếu trình duyệt/môi trường không hỗ trợ (vd mở qua
+    // file:// trong vài trình duyệt), overlay CSS vẫn hoạt động đầy đủ
+    // như 1 chế độ "giả fullscreen" nên không nhất thiết phải có API này.
+    const el = document.documentElement;
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+  }
+
+  function exitFocusMode() {
+    if (!isFocusMode) return;
+    isFocusMode = false;
+    printAreaOriginalParent.insertBefore(printArea, printAreaOriginalNext);
+    toolbarOriginalParent.insertBefore(resultsToolbar, toolbarOriginalNext);
+    focusOverlay.classList.add("hidden");
+    focusOverlay.classList.remove("flex");
+    document.body.classList.remove("overflow-hidden");
+    document.body.classList.remove("focus-active");
+    updateFocusModeButtonUI();
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
+
+  focusModeBtn.addEventListener("click", () => { isFocusMode ? exitFocusMode() : enterFocusMode(); });
+  printAreaFocusBtn.addEventListener("click", () => { if (!isFocusMode) enterFocusMode(); });
+  exitFocusModeBtn.addEventListener("click", exitFocusMode);
+  if (spotlightZoomBtn) {
+    spotlightZoomBtn.addEventListener("click", () => { setSpotlightZoom(!spotlightZoomActive); saveState(); });
+  }
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && isFocusMode) exitFocusMode(); });
+  // Người dùng có thể thoát fullscreen THẬT bằng Esc ở cấp hệ thống (không
+  // qua nút của app) — "fullscreenchange" báo lại để overlay CSS cũng tắt
+  // theo, tránh tình trạng overlay còn hiện nhưng trình duyệt đã hết fullscreen.
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && isFocusMode) exitFocusMode(); });
+
+  // ------------------------------------------------------------------
+  // CHỌN GIỌNG ĐỌC: Web Speech API liệt kê giọng theo trình duyệt/hệ điều
+  // hành (vd Chrome trên máy có thể có nhiều giọng tiếng Anh: Google US
+  // English, Microsoft David/Zira, Samantha trên macOS...). Danh sách này
+  // CÓ THỂ nạp bất đồng bộ (rỗng lúc mới load trang) nên phải lắng nghe
+  // "voiceschanged" và nạp lại khi có. Dùng dropdown tuỳ chỉnh (button +
+  // popover) thay <select> gốc vì danh sách giọng hệ thống có thể rất dài
+  // và giao diện <select> native không style đẹp được — mỗi dòng ở đây có
+  // dấu tick khi đang chọn + nút 🔊 nghe thử ngay trong danh sách.
+  // ------------------------------------------------------------------
+  function setVoiceSelectLabel() {
+    if (!selectedVoiceName) { voiceSelectLabel.textContent = "Mặc định hệ thống"; return; }
+    const voices = ("speechSynthesis" in window) ? window.speechSynthesis.getVoices() : [];
+    const v = voices.find(v => v.name === selectedVoiceName);
+    voiceSelectLabel.textContent = v ? v.name : selectedVoiceName;
+  }
+
+  function selectVoice(name) {
+    selectedVoiceName = name;
+    setVoiceSelectLabel();
+    voiceSelectMenu.classList.add("hidden");
+    renderVoiceOptionRows(); // vẽ lại để cập nhật đúng dấu tick
+    saveState();
+    // Nghe thử NGAY giọng vừa chọn — giúp biết giọng đó nghe thế nào mà
+    // không cần bấm thêm nút 🔊 riêng, dễ chọn đúng ý hơn.
+    if ("speechSynthesis" in window) {
+      const voice = name ? window.speechSynthesis.getVoices().find(v => v.name === name) : getPreferredVoice();
+      if (voice) previewVoice(voice, null);
+    }
+  }
+
+  function previewVoice(voice, btn) {
+    if (!("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance("Hello, this is a quick preview of my voice.");
+    u.voice = voice;
+    u.lang = voice.lang || "en-US";
+    u.rate = 1;
+    if (btn) { btn.classList.add("text-[var(--accent-500)]"); u.onend = u.onerror = () => btn.classList.remove("text-[var(--accent-500)]"); }
+    window.speechSynthesis.speak(u);
+  }
+
+  // Danh sách giọng "vui/novelty" của hệ điều hành (macOS: Albert, Bad
+  // News, Bahh, Bells, Boing, Bubbles, Cellos, Organ, Zarvox...) — nghe lạ/
+  // méo tiếng, KHÔNG phù hợp để luyện phát âm tiếng Anh chuẩn, nên loại bỏ
+  // khỏi danh sách để không làm rối người học với quá nhiều lựa chọn không
+  // cần thiết (chỉ giữ giọng đọc rõ, chuẩn, giống người thật).
+  const NOVELTY_VOICE_PREFIXES = [
+    "albert", "bad news", "bahh", "bells", "boing", "bubbles", "cellos",
+    "eddy", "flo", "fred", "good news", "grandma", "grandpa", "jester",
+    "junior", "kathy", "organ", "ralph", "reed", "rocko", "sandy",
+    "shelley", "superstar", "trinoids", "whisper", "wobble", "zarvox",
+    "hysterical", "deranged", "pipe organ", "bruce", "junior",
+  ];
+  function isNoveltyVoice(name) {
+    const lower = name.toLowerCase();
+    return NOVELTY_VOICE_PREFIXES.some(p => lower.startsWith(p));
+  }
+
+  function renderVoiceOptionRows() {
+    if (!("speechSynthesis" in window)) return;
+    const allEnglishVoices = window.speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith("en"));
+    if (allEnglishVoices.length === 0) return; // chưa nạp xong, đợi lần "voiceschanged" kế tiếp
+    // Lọc bớt giọng "vui/novelty" cho gọn — nhưng nếu lọc xong KHÔNG CÒN
+    // giọng nào (vd hệ thống lạ chỉ có mỗi giọng novelty), vẫn hiện đủ
+    // danh sách gốc để không bao giờ để trống hoàn toàn.
+    const filtered = allEnglishVoices.filter(v => !isNoveltyVoice(v.name));
+    const voices = filtered.length > 0 ? filtered : allEnglishVoices;
+
+    voiceSelectMenu.innerHTML = "";
+    const makeRow = (label, sublabel, isSelected, onPick, voiceForPreview) => {
+      const row = document.createElement("div");
+      row.className = "flex items-center gap-2 px-2.5 py-2 hover:bg-[var(--bg-subtle-hover)]/60 rounded-lg mx-1 cursor-pointer transition";
+      row.innerHTML = `
+        <span class="w-4 h-4 flex-none flex items-center justify-center">${isSelected ? '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="text-[var(--accent-500)]"><polyline points="20 6 9 17 4 12"></polyline></svg>' : ''}</span>
+        <span class="flex-1 min-w-0 text-sm text-slate-700 dark:text-slate-200 truncate">${label}</span>
+        ${sublabel ? `<span class="text-[11px] text-slate-400 dark:text-slate-500 flex-none">${sublabel}</span>` : ""}
+      `;
+      row.addEventListener("click", onPick);
+      if (voiceForPreview) {
+        const previewBtn = document.createElement("button");
+        previewBtn.type = "button";
+        previewBtn.setAttribute("aria-label", "Nghe thử giọng này");
+        previewBtn.setAttribute("data-tip", "Nghe thử");
+        previewBtn.className = "flex-none text-slate-400 dark:text-slate-500 hover:text-[var(--accent-500)] p-1 rounded-md transition";
+        previewBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"></path><path d="M16 9a5 5 0 0 1 0 6"></path></svg>';
+        previewBtn.addEventListener("click", (e) => { e.stopPropagation(); previewVoice(voiceForPreview, previewBtn); });
+        row.appendChild(previewBtn);
+      }
+      voiceSelectMenu.appendChild(row);
+    };
+
+    makeRow("Mặc định hệ thống", "", !selectedVoiceName, () => selectVoice(""), null);
+    const divider = document.createElement("div");
+    divider.className = "h-px bg-[var(--bg-subtle-hover)] my-1 mx-1";
+    voiceSelectMenu.appendChild(divider);
+    voices.forEach(v => makeRow(v.name, v.lang, v.name === selectedVoiceName, () => selectVoice(v.name), v));
+
+    setVoiceSelectLabel();
+  }
+
+  function getPreferredVoice() {
+    const voices = window.speechSynthesis.getVoices();
+    if (selectedVoiceName) {
+      const chosen = voices.find(v => v.name === selectedVoiceName);
+      if (chosen) return chosen;
+    }
+    return voices.find(v => v.lang === "en-US") || voices.find(v => v.lang.startsWith("en")) || null;
+  }
+
+  voiceSelectBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    voiceSelectMenu.classList.toggle("hidden");
+  });
+  document.addEventListener("click", (e) => {
+    if (!voiceSelectMenu.classList.contains("hidden") && !voiceSelectMenu.contains(e.target) && e.target !== voiceSelectBtn && !voiceSelectBtn.contains(e.target)) {
+      voiceSelectMenu.classList.add("hidden");
+    }
+  });
+
+  if ("speechSynthesis" in window) {
+    renderVoiceOptionRows();
+    window.speechSynthesis.onvoiceschanged = renderVoiceOptionRows;
+  }
+
+  // Khởi tạo icon Lucide tĩnh + khôi phục trạng thái đã lưu
+  if (window.lucide) lucide.createIcons();
+  setGroupSize(1); // mặc định an toàn trước khi loadState() có thể ghi đè
+  loadState();
+  syncRangeLabels();
+
+})();
+</script>
+
+</body>
+</html>
