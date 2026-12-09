@@ -299,7 +299,15 @@
   .sentence-block {
     border-left: 4px solid transparent; padding-left: 10px; margin-left: -14px;
     border-radius: 8px;
-    transition: border-color .2s, background .2s, opacity .4s ease, filter .4s ease, transform .3s ease, margin .3s ease;
+    /* QUAN TRỌNG: margin KHÔNG được nằm trong transition này — margin ảnh
+       hưởng trực tiếp tới vị trí TÀI LIỆU (document) của câu, nên nếu nó
+       còn đang animate (.3s) đúng lúc code JS cuộn-vào-giữa tính toán +
+       cuộn, câu sẽ TỰ DỊCH CHUYỂN trong khi đang cuộn — kết quả là cuộn bị
+       GIẬT/KHỰNG (lỗi thực tế đã gặp: "cuộn không mượt, bị khựng lại" trên
+       mobile). Để margin đổi NGAY (không animate), chỉ animate
+       transform/opacity/filter (không ảnh hưởng vị trí trong luồng tài
+       liệu) nên an toàn khi chạy song song với animation cuộn. */
+    transition: border-color .2s, background .2s, opacity .4s ease, filter .4s ease, transform .3s ease;
   }
   .sentence-block.active-playing {
     border-left-color: var(--accent-600);
