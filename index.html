@@ -1173,6 +1173,14 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
          mẫu KHÁC vẫn được giữ nguyên khi chuyển tab, cho phép trộn câu từ
          nhiều bài mẫu khác nhau vào cùng 1 lượt chèn. -->
     <div id="samplePickerTabs" class="flex flex-wrap gap-1.5 px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex-none"></div>
+    <!-- "Chọn cả bài mẫu này" — tick 1 lần là chọn HẾT câu của bài đang
+         xem, không cần tick từng câu. Chuyển qua tab khác rồi tick tiếp ở
+         đó -> chọn được NHIỀU bài mẫu nguyên vẹn cùng lúc (vd cả bài 2 VÀ
+         bài 3) trước khi bấm "Chèn vào ô nhập" MỘT LẦN duy nhất. -->
+    <label class="flex items-center gap-2 px-5 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 border-b border-slate-100 dark:border-slate-800 flex-none cursor-pointer hover:bg-[var(--bg-subtle)]">
+      <input type="checkbox" id="samplePickerSelectAllCb" class="w-4 h-4 accent-[var(--accent-600)]">
+      <span id="samplePickerSelectAllLabel">Chọn cả bài mẫu này</span>
+    </label>
     <div id="samplePickerList" class="flex-1 overflow-y-auto px-5 py-3 space-y-1"></div>
     <div class="flex items-center justify-between gap-2 px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 flex-none">
       <span id="samplePickerCount" class="text-xs font-medium text-slate-500 dark:text-slate-400 flex-none">Đã chọn: 0 câu</span>
@@ -1209,6 +1217,8 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   const samplePickerCount      = document.getElementById("samplePickerCount");
   const samplePickerClearBtn   = document.getElementById("samplePickerClearBtn");
   const samplePickerInsertBtn  = document.getElementById("samplePickerInsertBtn");
+  const samplePickerSelectAllCb    = document.getElementById("samplePickerSelectAllCb");
+  const samplePickerSelectAllLabel = document.getElementById("samplePickerSelectAllLabel");
   const clearBtn            = document.getElementById("clearBtn");
   const groupSizeToggleEl   = document.getElementById("groupSizeToggle");
   const fontScaleToggleEl   = document.getElementById("fontScaleToggle");
@@ -3259,6 +3269,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
         if (checkbox.checked) samplePickerSelections.add(key);
         else samplePickerSelections.delete(key);
         updateSamplePickerCount();
+        syncSamplePickerSelectAllCb(); // 1 câu bỏ tick thì "Chọn cả bài" cũng phải tự bỏ tick theo
       });
       const span = document.createElement("span");
       span.textContent = sentence;
@@ -3266,7 +3277,33 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
       label.appendChild(span);
       samplePickerList.appendChild(label);
     });
+    syncSamplePickerSelectAllCb();
   }
+
+  // Đồng bộ trạng thái checkbox "Chọn cả bài mẫu này" theo tab ĐANG XEM —
+  // tick sẵn nếu TẤT CẢ câu của tab đó đã được chọn, để người dùng luôn
+  // biết rõ bài này đã chọn trọn vẹn hay chưa, không cần đếm tay.
+  function syncSamplePickerSelectAllCb() {
+    const sentences = getSampleSentences(samplePickerActiveTab);
+    const allSelected = sentences.length > 0 && sentences.every((_, sIdx) => samplePickerSelections.has(samplePickerActiveTab + "|" + sIdx));
+    samplePickerSelectAllCb.checked = allSelected;
+    samplePickerSelectAllLabel.textContent = "Chọn cả bài mẫu này (" + sentences.length + " câu)";
+  }
+
+  // Tick "Chọn cả bài mẫu này" = thêm HẾT câu của tab đang xem vào lựa
+  // chọn trong 1 lần — bỏ tick = bỏ hết câu của tab đó. Chuyển sang tab
+  // khác rồi tick tiếp -> chọn được NHIỀU bài mẫu nguyên vẹn CÙNG LÚC
+  // (vd cả Bài mẫu 2 VÀ Bài mẫu 3) trước khi bấm "Chèn vào ô nhập" 1 lần.
+  samplePickerSelectAllCb.addEventListener("change", () => {
+    const sentences = getSampleSentences(samplePickerActiveTab);
+    sentences.forEach((_, sIdx) => {
+      const key = samplePickerActiveTab + "|" + sIdx;
+      if (samplePickerSelectAllCb.checked) samplePickerSelections.add(key);
+      else samplePickerSelections.delete(key);
+    });
+    renderSamplePickerList();
+    updateSamplePickerCount();
+  });
 
   function updateSamplePickerCount() {
     const n = samplePickerSelections.size;
@@ -3302,21 +3339,30 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   });
   samplePickerInsertBtn.addEventListener("click", () => {
     if (samplePickerSelections.size === 0) return;
-    // Sắp xếp theo đúng thứ tự bài mẫu -> thứ tự câu trong bài (không phải
-    // thứ tự bấm tick) — dễ đoán kết quả hơn, giống thứ tự xuất hiện gốc.
-    const keys = Array.from(samplePickerSelections).sort((a, b) => {
-      const [sa, ia] = a.split("|").map(Number);
-      const [sb, ib] = b.split("|").map(Number);
-      return sa !== sb ? sa - sb : ia - ib;
+    // Nhóm các câu đã chọn theo ĐÚNG bài mẫu (sampleIdx), xử lý TỪNG bài
+    // riêng rồi mới ghép lại — để phân biệt 2 trường hợp:
+    //  1) Chọn TRỌN VẸN cả bài (qua "Chọn cả bài mẫu này") -> dùng LUÔN
+    //     nguyên văn SAMPLE_TEXTS[sampleIdx], giữ cấu trúc đoạn/nhịp nghỉ
+    //     gốc của bài — giống hệt như chọn qua dropdown "Bài mẫu...".
+    //  2) Chỉ chọn LẺ vài câu trong bài -> mỗi câu lẻ vẫn tách thành 1
+    //     "đoạn" riêng (ngăn dòng trống) như trước, vì chúng là các câu
+    //     rời rạc được cố ý trộn ra, không còn giữ mạch văn gốc nữa.
+    const bySample = new Map(); // sampleIdx -> Set(sentenceIdx đã chọn)
+    samplePickerSelections.forEach(key => {
+      const [sIdx, iIdx] = key.split("|").map(Number);
+      if (!bySample.has(sIdx)) bySample.set(sIdx, new Set());
+      bySample.get(sIdx).add(iIdx);
     });
-    const sentences = keys.map(k => {
-      const [sIdx, iIdx] = k.split("|").map(Number);
-      return getSampleSentences(sIdx)[iIdx];
+    const sampleIdxsSorted = Array.from(bySample.keys()).sort((a, b) => a - b);
+    const blocks = sampleIdxsSorted.map(sIdx => {
+      const chosenSet = bySample.get(sIdx);
+      const allSentences = getSampleSentences(sIdx);
+      const isWholeSample = allSentences.length > 0 && allSentences.every((_, i) => chosenSet.has(i));
+      if (isWholeSample) return SAMPLE_TEXTS[sIdx]; // giữ nguyên cấu trúc gốc
+      const chosenIdxsSorted = Array.from(chosenSet).sort((a, b) => a - b);
+      return chosenIdxsSorted.map(i => allSentences[i]).join("\n\n");
     });
-    // Mỗi câu chọn thành 1 "đoạn" riêng (ngăn dòng trống) — các câu có thể
-    // đến từ bài khác hẳn nhau, tách đoạn để có khoảng nghỉ rõ ràng khi đọc,
-    // không bị dính liền thành 1 đoạn văn không liên quan.
-    appendToInputText(sentences.join("\n\n"));
+    appendToInputText(blocks.join("\n\n"));
     saveState();
     samplePickerSelections.clear();
     closeSamplePicker();
