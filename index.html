@@ -1071,6 +1071,14 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
       </button>
     </h2>
     <div id="fullTextBlock"></div>
+    <!-- Khoảng TRỐNG ĐỆM phía dưới cùng, chiều cao đặt ĐỘNG qua JS (xem
+         ensureReaderBottomSpacer()) — không có khoảng đệm này, các câu ở
+         GẦN CUỐI văn bản không có đủ chỗ để cuộn lên GIỮA màn hình (đã hết
+         nội dung bên dưới để cuộn qua), nên bị kẹt ở dưới thấp, dễ bị
+         thanh công cụ che mất hoặc khó nhìn (lỗi thực tế: "đến câu 4 5 6 7
+         8 bị ở dưới không cuộn lên" trên mobile khi văn bản ngắn). -->
+    <div id="readerBottomSpacer" style="height:0px;"></div>
+    <style>@media print { #readerBottomSpacer { display: none !important; } }</style>
   </section>
 
 </main>
@@ -1988,6 +1996,18 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     btn.title = active ? "Đang lặp lại câu này — bấm để tắt" : "Lặp lại liên tục câu này";
   }
 
+  // Khoảng đệm TRỐNG ở cuối văn bản — không có nó, các câu ở GẦN CUỐI
+  // không còn đủ nội dung bên dưới để cuộn qua, nên không thể đưa lên
+  // GIỮA màn hình được (bị kẹt dưới thấp, dễ bị thanh công cụ che/khó
+  // nhìn — lỗi thực tế: "đến câu 4 5 6 7 8 bị ở dưới không cuộn lên" khi
+  // văn bản không đủ dài). Đặt chiều cao = NỬA chiều cao khung nhìn đang
+  // dùng để cuộn (container hoặc cả trang) — luôn đủ để BẤT KỲ câu nào,
+  // kể cả câu CUỐI CÙNG, cũng có đường để cuộn lên đúng giữa.
+  function setReaderBottomSpacer(px) {
+    const el = document.getElementById("readerBottomSpacer");
+    if (el) el.style.height = Math.max(0, Math.round(px)) + "px";
+  }
+
   // Cuộn khung #focusContentArea (chế độ Tập trung) để câu đang đọc nằm
   // ĐÚNG GIỮA — tự tính scrollTop thủ công bằng getBoundingClientRect thay
   // vì chỉ dựa vào el.scrollIntoView({block:"center"}), vì trên 1 số trình
@@ -1998,6 +2018,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   // Cách này tính trực tiếp scrollTop cần có rồi gán — ĐẢM BẢO luôn cuộn
   // đúng vị trí dù trình duyệt có hỗ trợ cuộn mượt hay không.
   function scrollContainerToCenter(container, blockEl) {
+    setReaderBottomSpacer(container.clientHeight / 2);
     const containerRect = container.getBoundingClientRect();
     const blockRect = blockEl.getBoundingClientRect();
     const blockCenterInContainer = (blockRect.top - containerRect.top) + blockRect.height / 2 + container.scrollTop;
@@ -2023,6 +2044,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   // viewport. Lỗi thực tế đã gặp: câu đang đọc trôi xuống bị thanh công cụ
   // che mất chữ, không đọc được — đây là cách tính đúng để tránh lặp lại.
   function scrollWindowToCenter(blockEl) {
+    setReaderBottomSpacer(window.innerHeight / 2);
     const headerEl = document.getElementById("headerBar");
     const toolbarEl = document.getElementById("resultsToolbar");
     const headerH = headerEl ? headerEl.getBoundingClientRect().height : 0;
@@ -3042,6 +3064,8 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     window.speechSynthesis.cancel();
     playAllBtn.disabled = false;
     setRepeatAllState(false);
+    currentReadingBlockEl = null;
+    setReaderBottomSpacer(0); // dừng đọc -> không cần khoảng đệm cuộn-tới-giữa nữa
     currentItems.forEach(item => {
       if (item.sentenceBlockEl) item.sentenceBlockEl.classList.remove("active-playing");
       if (item.wordSpans) item.wordSpans.forEach(cell => cell.classList.remove("speaking"));
@@ -3283,6 +3307,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     focusOverlay.classList.remove("flex");
     document.body.classList.remove("overflow-hidden");
     document.body.classList.remove("focus-active");
+    setReaderBottomSpacer(0); // về trang thường -> không cần khoảng đệm riêng của focus mode nữa
     updateFocusModeButtonUI();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
