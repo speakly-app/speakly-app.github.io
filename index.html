@@ -404,6 +404,65 @@
   .dark .sentence-repeat-btn-active { color: var(--accent-300) !important; background: rgba(var(--accent-700-rgb),.25) !important; }
   .dark .sentence-repeat-btn-active:hover { background: rgba(var(--accent-700-rgb),.38) !important; }
 
+  /* Nút GHI ÂM riêng từng câu — luyện nói/shadowing: bấm để ghi âm giọng
+     mình đọc câu này, trình duyệt tự nhận diện + so khớp với câu gốc để
+     ước lượng % chuẩn, cho nghe lại/tải xuống. Màu tím giống nút Lặp khi
+     KHÔNG ghi (trung tính), chuyển đỏ + nhấp nháy khi ĐANG ghi âm (rõ
+     ràng là đang "sống", khác hẳn trạng thái đọc/lặp màu khác). */
+  .sentence-record-btn {
+    flex: none; width: 22px; height: 22px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    color: #94a3b8; background: #f1f5f9;
+    transition: background .15s, color .15s;
+  }
+  .sentence-record-btn:hover { background: #e2e8f0; color: #475569; }
+  .dark .sentence-record-btn { color: #64748b; background: rgba(148,163,184,.12); }
+  .dark .sentence-record-btn:hover { background: rgba(148,163,184,.22); color: #cbd5e1; }
+  .sentence-record-btn-active {
+    color: #fff !important; background: #e11d48 !important;
+    animation: record-pulse 1.1s ease-in-out infinite;
+  }
+  .sentence-record-btn-active:hover { background: #be123c !important; }
+  @keyframes record-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(225,29,72,.5); }
+    50% { box-shadow: 0 0 0 5px rgba(225,29,72,0); }
+  }
+
+  /* Khung kết quả ghi âm — hiện NGAY DƯỚI câu sau khi ghi âm xong, gồm %
+     khớp (màu theo mức), nhận xét, câu nhận diện được, và 3 nút hành
+     động (nghe lại/tải xuống/ghi lại). Viền trái màu theo % để nhận ra
+     ngay từ xa giống/khác màu với mức độ chuẩn, không cần đọc kỹ số. */
+  .sentence-record-panel {
+    margin: 6px 0 10px 36px; padding: 10px 12px; border-radius: 10px;
+    background: var(--bg-subtle); border-left: 3px solid #94a3b8;
+    font-size: .8rem; max-width: 560px;
+  }
+  .sentence-record-panel.score-good { border-left-color: #16a34a; }
+  .sentence-record-panel.score-ok { border-left-color: #d97706; }
+  .sentence-record-panel.score-bad { border-left-color: #e11d48; }
+  .sentence-record-score-badge {
+    display: inline-flex; align-items: center; gap: 4px; font-weight: 800;
+    font-size: .95rem; padding: 1px 9px; border-radius: 9999px; margin-bottom: 4px;
+  }
+  .score-good .sentence-record-score-badge { background: #dcfce7; color: #15803d; }
+  .score-ok .sentence-record-score-badge { background: #fef3c7; color: #b45309; }
+  .score-bad .sentence-record-score-badge { background: #ffe4e6; color: #be123c; }
+  .dark .score-good .sentence-record-score-badge { background: rgba(34,197,94,.18); color: #4ade80; }
+  .dark .score-ok .sentence-record-score-badge { background: rgba(251,191,36,.18); color: #fcd34d; }
+  .dark .score-bad .sentence-record-score-badge { background: rgba(225,29,72,.18); color: #fda4af; }
+  .sentence-record-feedback { color: #475569; }
+  .dark .sentence-record-feedback { color: #cbd5e1; }
+  .sentence-record-transcript { color: #94a3b8; font-style: italic; margin-top: 2px; }
+  .dark .sentence-record-transcript { color: #64748b; }
+  .sentence-record-actions { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .sentence-record-action-btn {
+    display: inline-flex; align-items: center; gap: 4px; font-weight: 600; font-size: .72rem;
+    padding: 4px 9px; border-radius: 9999px; background: var(--bg-card); color: #475569;
+    border: 1px solid rgba(100,116,139,.2); transition: background .15s;
+  }
+  .sentence-record-action-btn:hover { background: var(--bg-subtle-hover); }
+  .dark .sentence-record-action-btn { color: #cbd5e1; border-color: rgba(148,163,184,.25); }
+
   /* Nút "Lặp lại" TOÀN BỘ văn bản trên thanh công cụ đọc — cùng kiểu toggle
      ON/OFF và cùng tông tím/indigo với nút lặp lại riêng từng câu, để nhất
      quán: bật thì lặp lại cả văn bản liên tục, bấm lại để tắt. */
@@ -2241,6 +2300,244 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     }
   }
 
+  // ----------------------------------------------------------------------
+  // 8b. GHI ÂM GIỌNG NÓI + CHẤM ĐIỂM PHÁT ÂM THEO CÂU (luyện nói/shadowing)
+  //
+  // Dùng 2 Web API chuẩn chạy ĐỒNG THỜI trên cùng micro khi bấm ghi âm:
+  //   - MediaRecorder: lưu lại ĐÚNG âm thanh đã nói (để nghe lại/tải xuống).
+  //   - SpeechRecognition (webkitSpeechRecognition): để trình duyệt tự
+  //     NHẬN DIỆN giọng nói ra văn bản, rồi so khớp với câu gốc để ra %.
+  //
+  // QUAN TRỌNG — ĐÂY LÀ ƯỚC LƯỢNG, KHÔNG PHẢI CHẤM ĐIỂM NGỮ ÂM CHUYÊN SÂU:
+  // % hiển thị = tỉ lệ từ trong câu gốc mà bộ nhận diện giọng nói của
+  // trình duyệt "nghe ra" đúng. Nó phụ thuộc vào ĐỘ CHÍNH XÁC của bộ nhận
+  // diện (vốn khá tốt với giọng Anh-Mỹ chuẩn trong môi trường yên tĩnh),
+  // không phải máy đo formant/ngữ điệu thật. Phát âm sai nhưng bộ nhận
+  // diện vẫn "đoán" ra đúng từ thì vẫn tính là khớp — ngược lại, phát âm
+  // đúng nhưng ồn/mic kém khiến nhận diện sai thì bị tính là chưa khớp.
+  // Nói rõ giới hạn này ngay trong khung kết quả để không gây hiểu lầm.
+  //
+  // Chỉ 1 câu được ghi âm cùng lúc toàn trang — bấm ghi âm câu khác sẽ tự
+  // dừng câu đang ghi trước đó.
+  // ----------------------------------------------------------------------
+  const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  const supportsRecording = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+  let activeRecordingItem = null; // item đang ghi âm (nếu có) — đảm bảo chỉ 1 câu ghi âm tại 1 thời điểm
+
+  function setRecordBtnRecording(item, recording) {
+    item.recordBtnEl.dataset.recording = recording ? "1" : "0";
+    item.recordBtnEl.classList.toggle("sentence-record-btn-active", recording);
+    item.recordBtnEl.innerHTML = `<i data-lucide="${recording ? "square" : "mic"}" class="w-3 h-3"></i>`;
+    item.recordBtnEl.setAttribute("data-tip", recording ? "Dừng ghi" : "Ghi âm");
+    item.recordBtnEl.setAttribute("aria-label", recording ? "Dừng ghi âm" : "Ghi âm giọng đọc câu này để luyện nói");
+    if (window.lucide) lucide.createIcons({ root: item.recordBtnEl });
+  }
+
+  function startRecordingForItem(item) {
+    if (!supportsRecording) {
+      alert("Trình duyệt của bạn không hỗ trợ ghi âm (cần MediaRecorder + microphone). Hãy dùng Chrome hoặc Edge bản mới.");
+      return;
+    }
+    // Đang ghi câu khác -> dừng trước, tránh ghi đè/chồng 2 bản ghi.
+    if (activeRecordingItem && activeRecordingItem !== item) {
+      stopRecordingForItem(activeRecordingItem);
+    }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+      activeRecordingItem = item;
+      item._recordStream = stream;
+      item._recordChunks = [];
+      item._recognitionTranscript = "";
+      item._recorderDone = false;
+      item._recognitionDone = false;
+
+      const mimeType = ["audio/webm", "audio/ogg", "audio/mp4"].find(t => window.MediaRecorder.isTypeSupported && window.MediaRecorder.isTypeSupported(t)) || "";
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      item._mediaRecorder = recorder;
+      recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) item._recordChunks.push(e.data); };
+      recorder.onstop = () => {
+        if (item.recordedUrl) URL.revokeObjectURL(item.recordedUrl); // dọn URL cũ (nếu ghi lại), tránh rò rỉ bộ nhớ
+        item.recordedBlob = new Blob(item._recordChunks, { type: recorder.mimeType || "audio/webm" });
+        item.recordedUrl = URL.createObjectURL(item.recordedBlob);
+        stream.getTracks().forEach(t => t.stop()); // tắt hẳn micro khi xong, không giữ "đèn đang nghe" vô ích
+        item._recorderDone = true;
+        maybeFinalizeRecording(item);
+      };
+      recorder.start();
+
+      // Nhận diện giọng nói ĐỒNG THỜI (nếu trình duyệt hỗ trợ) để tự chấm
+      // điểm — nếu KHÔNG hỗ trợ (vd Firefox/Safari), vẫn ghi âm bình
+      // thường, chỉ là không có % tự động (báo rõ trong kết quả).
+      if (SpeechRecognitionCtor) {
+        const recognition = new SpeechRecognitionCtor();
+        recognition.lang = "en-US";
+        recognition.interimResults = false;
+        recognition.maxAlternatives = 1;
+        recognition.continuous = false;
+        item._recognition = recognition;
+        recognition.onresult = (e) => {
+          let text = "";
+          for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript + " ";
+          item._recognitionTranscript = text.trim();
+        };
+        recognition.onerror = () => { /* im lặng bỏ qua — vẫn có bản ghi âm, chỉ thiếu % tự chấm */ };
+        recognition.onend = () => { item._recognitionDone = true; maybeFinalizeRecording(item); };
+        try { recognition.start(); } catch (e) { item._recognitionDone = true; }
+      } else {
+        item._recognitionDone = true; // không hỗ trợ -> coi như "xong" ngay, finalize sẽ tự báo thiếu % tự chấm
+      }
+
+      setRecordBtnRecording(item, true);
+    }).catch(() => {
+      alert("Không thể truy cập microphone — kiểm tra lại quyền truy cập mic cho trang này trong trình duyệt.");
+    });
+  }
+
+  function stopRecordingForItem(item) {
+    if (item._mediaRecorder && item._mediaRecorder.state !== "inactive") item._mediaRecorder.stop();
+    if (item._recognition) { try { item._recognition.stop(); } catch (e) {} }
+    setRecordBtnRecording(item, false);
+    if (activeRecordingItem === item) activeRecordingItem = null;
+  }
+
+  // Cả MediaRecorder.onstop VÀ SpeechRecognition.onend đều là callback bất
+  // đồng bộ, có thể xong theo thứ tự KHÁC NHAU mỗi lần — chỉ thực sự tính
+  // điểm + hiện khung kết quả khi CẢ HAI đã xong, tránh tính điểm với bản
+  // ghi âm hoặc transcript còn chưa đầy đủ.
+  function maybeFinalizeRecording(item) {
+    if (item._recorderDone && item._recognitionDone) {
+      renderRecordPanel(item, item._recognitionTranscript || "");
+    }
+  }
+
+  // So khớp câu nhận diện được với câu gốc theo TỪNG TỪ bằng thuật toán
+  // LCS (Longest Common Subsequence) — đếm số từ xuất hiện ĐÚNG THỨ TỰ ở
+  // cả 2 bên, % = số từ khớp / tổng số từ câu gốc. Cách này khoan dung với
+  // việc thừa/thiếu 1-2 từ ở giữa (không làm lệch toàn bộ phần còn lại),
+  // phù hợp hơn so sánh so khớp cứng từng vị trí.
+  function normalizeWordsForScoring(sentence) {
+    return sentence.toLowerCase().replace(/[.,!?;:"""''()]/g, "").trim().split(/\s+/).filter(Boolean);
+  }
+
+  function scorePronunciation(targetSentence, transcript) {
+    const targetWords = normalizeWordsForScoring(targetSentence);
+    const saidWords = normalizeWordsForScoring(transcript || "");
+    if (targetWords.length === 0) return { percent: 0, missingWords: [] };
+    if (saidWords.length === 0) return { percent: 0, missingWords: targetWords.slice() };
+
+    // DP chuẩn tính độ dài LCS giữa 2 danh sách từ.
+    const dp = Array.from({ length: targetWords.length + 1 }, () => new Array(saidWords.length + 1).fill(0));
+    for (let i = 1; i <= targetWords.length; i++) {
+      for (let j = 1; j <= saidWords.length; j++) {
+        dp[i][j] = targetWords[i - 1] === saidWords[j - 1] ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
+      }
+    }
+    const matchedCount = dp[targetWords.length][saidWords.length];
+
+    // Truy vết lại để biết CHÍNH XÁC từ nào trong câu gốc không khớp được
+    // (phục vụ gợi ý "các từ có thể chưa chuẩn" trong khung kết quả).
+    const missingWords = [];
+    let i = targetWords.length, j = saidWords.length;
+    const matchedAt = new Set();
+    while (i > 0 && j > 0) {
+      if (targetWords[i - 1] === saidWords[j - 1]) { matchedAt.add(i - 1); i--; j--; }
+      else if (dp[i - 1][j] >= dp[i][j - 1]) i--;
+      else j--;
+    }
+    targetWords.forEach((w, idx) => { if (!matchedAt.has(idx)) missingWords.push(w); });
+
+    const percent = Math.round((matchedCount / targetWords.length) * 100);
+    return { percent, missingWords };
+  }
+
+  function feedbackTextForScore(percent, missingWords) {
+    let base;
+    if (percent >= 90) base = "Xuất sắc! Giọng đọc rất khớp với câu gốc.";
+    else if (percent >= 70) base = "Khá tốt — còn 1 vài từ chưa thật rõ, nghe kỹ phần IPA rồi thử lại nhé.";
+    else if (percent >= 50) base = "Tạm được — thử nói chậm, rõ từng từ hơn để nhận diện bắt đúng hơn.";
+    else base = "Cần luyện thêm nhiều — thử nghe lại câu mẫu (nút Nghe) rồi đọc theo từng cụm nhỏ.";
+    if (missingWords.length > 0 && percent < 100) {
+      base += ` Các từ có thể chưa chuẩn (hoặc mic chưa nghe rõ): ${missingWords.slice(0, 8).join(", ")}${missingWords.length > 8 ? "…" : ""}.`;
+    }
+    return base;
+  }
+
+  function renderRecordPanel(item, transcript) {
+    const hasRecognition = !!SpeechRecognitionCtor;
+    const panel = item.recordPanelEl;
+    panel.classList.remove("hidden", "score-good", "score-ok", "score-bad");
+    panel.innerHTML = "";
+
+    if (hasRecognition) {
+      const { percent, missingWords } = scorePronunciation(item.sentence, transcript);
+      panel.classList.add(percent >= 90 ? "score-good" : percent >= 60 ? "score-ok" : "score-bad");
+
+      const badge = document.createElement("div");
+      badge.className = "sentence-record-score-badge";
+      badge.innerHTML = `<i data-lucide="target" class="w-3.5 h-3.5"></i> ${percent}% khớp`;
+
+      const feedback = document.createElement("div");
+      feedback.className = "sentence-record-feedback";
+      feedback.textContent = feedbackTextForScore(percent, missingWords);
+
+      const transcriptEl = document.createElement("div");
+      transcriptEl.className = "sentence-record-transcript";
+      transcriptEl.textContent = transcript ? `Nhận diện được: "${transcript}"` : "Không nhận diện được giọng nói (thử nói to/rõ hơn, kiểm tra mic).";
+
+      const disclaimer = document.createElement("div");
+      disclaimer.className = "sentence-record-transcript";
+      disclaimer.style.marginTop = "4px";
+      disclaimer.textContent = "(% ước lượng theo nhận diện giọng nói của trình duyệt, không phải máy chấm ngữ âm chuyên sâu)";
+
+      panel.appendChild(badge);
+      panel.appendChild(feedback);
+      panel.appendChild(transcriptEl);
+      panel.appendChild(disclaimer);
+    } else {
+      panel.classList.add("score-ok");
+      const note = document.createElement("div");
+      note.className = "sentence-record-feedback";
+      note.textContent = "Trình duyệt này không hỗ trợ tự nhận diện để chấm %, nhưng vẫn ghi âm được — nghe lại hoặc tải xuống để tự so với bản mẫu.";
+      panel.appendChild(note);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "sentence-record-actions";
+
+    const playRecBtn = document.createElement("button");
+    playRecBtn.className = "sentence-record-action-btn";
+    playRecBtn.innerHTML = `<i data-lucide="play" class="w-3 h-3"></i> Nghe lại`;
+    playRecBtn.addEventListener("click", () => {
+      if (!item.recordedUrl) return;
+      new Audio(item.recordedUrl).play().catch(() => {});
+    });
+
+    const downloadRecBtn = document.createElement("button");
+    downloadRecBtn.className = "sentence-record-action-btn";
+    downloadRecBtn.innerHTML = `<i data-lucide="download" class="w-3 h-3"></i> Tải xuống`;
+    downloadRecBtn.addEventListener("click", () => {
+      if (!item.recordedUrl) return;
+      const ext = (item.recordedBlob.type || "").includes("mp4") ? "m4a" : (item.recordedBlob.type || "").includes("ogg") ? "ogg" : "webm";
+      const a = document.createElement("a");
+      a.href = item.recordedUrl;
+      a.download = `ghi-am-cau.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    });
+
+    const reRecordBtn = document.createElement("button");
+    reRecordBtn.className = "sentence-record-action-btn";
+    reRecordBtn.innerHTML = `<i data-lucide="mic" class="w-3 h-3"></i> Ghi âm lại`;
+    reRecordBtn.addEventListener("click", () => startRecordingForItem(item));
+
+    actions.appendChild(playRecBtn);
+    actions.appendChild(downloadRecBtn);
+    actions.appendChild(reRecordBtn);
+    panel.appendChild(actions);
+
+    if (window.lucide) lucide.createIcons({ root: panel });
+  }
+
   // Đọc phát âm riêng 1 từ (bấm trực tiếp vào word-cell) — tiện cho shadowing
   function speakSingleWord(cellEl, rawWord) {
     if (isPlayingAll || !("speechSynthesis" in window)) return;
@@ -2698,7 +2995,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
       }
 
       const sentenceBlock = document.createElement("div");
-      sentenceBlock.className = "sentence-block flex items-start";
+      sentenceBlock.className = "sentence-block flex flex-col"; // flex-col: hàng chính (controls+câu) ở trên, khung kết quả ghi âm (nếu có) ở dưới, full-width
 
       const playBtn = document.createElement("button");
       playBtn.className = "sentence-play-btn";
@@ -2746,6 +3043,22 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
           // Tắt lặp: luồng đọc (nếu có) sẽ tự đọc tiếp các câu phía dưới.
           setSentenceRepeatState(item, false);
         }
+      });
+
+      // Nút GHI ÂM riêng từng câu — luyện nói (shadowing): bấm để ghi âm
+      // giọng đọc câu này, bấm lại để dừng. Logic thật (startRecordingForItem/
+      // stopRecordingForItem) định nghĩa Ở DƯỚI (sau khi toàn bộ items đã
+      // dựng xong) vì cần tham chiếu các hàm chấm điểm/hiển thị chung —
+      // ở đây chỉ tạo nút + gắn listener gọi tới các hàm đó.
+      const recordBtn = document.createElement("button");
+      recordBtn.className = "sentence-record-btn";
+      recordBtn.dataset.recording = "0";
+      recordBtn.setAttribute("aria-label", "Ghi âm giọng đọc câu này để luyện nói");
+      recordBtn.setAttribute("data-tip", "Ghi âm");
+      recordBtn.innerHTML = `<i data-lucide="mic" class="w-3 h-3"></i>`;
+      recordBtn.addEventListener("click", () => {
+        if (recordBtn.dataset.recording === "1") stopRecordingForItem(item);
+        else startRecordingForItem(item);
       });
 
       const { row, wordCells, numberCells } = buildWordCellsForSentence(item);
@@ -2804,6 +3117,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
       controlsRow1.className = "sentence-controls-row";
       controlsRow1.appendChild(playBtn);
       controlsRow1.appendChild(repeatBtn);
+      controlsRow1.appendChild(recordBtn);
       const controlsRow2 = document.createElement("div");
       controlsRow2.className = "sentence-controls-row";
       controlsRow2.appendChild(enToggleBtn);
@@ -2812,14 +3126,33 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
       controlsCol.appendChild(controlsRow1);
       controlsCol.appendChild(controlsRow2);
 
-      sentenceBlock.appendChild(controlsCol);
-      sentenceBlock.appendChild(row);
+      // Hàng chính: cột nút điều khiển + câu (Anh/IPA/Việt) — giữ nguyên
+      // layout "flex items-start" cũ, chỉ chuyển vào 1 div con vì
+      // sentenceBlock giờ là flex-col (để chứa thêm khung kết quả ghi âm
+      // bên dưới, full-width, xem recordPanel).
+      const sentenceMainRow = document.createElement("div");
+      sentenceMainRow.className = "flex items-start";
+      sentenceMainRow.appendChild(controlsCol);
+      sentenceMainRow.appendChild(row);
+
+      // Khung hiện kết quả ghi âm (% khớp, nhận xét, câu nhận diện được,
+      // nút nghe lại/tải xuống/ghi lại) — ẨN SẴN, chỉ hiện sau khi ghi âm
+      // + chấm điểm xong lần đầu (renderRecordPanel điền nội dung + bỏ ẩn).
+      const recordPanel = document.createElement("div");
+      recordPanel.className = "sentence-record-panel hidden";
+
+      sentenceBlock.appendChild(sentenceMainRow);
+      sentenceBlock.appendChild(recordPanel);
       currentParaWrap.appendChild(sentenceBlock);
 
       item.sentenceBlockEl = sentenceBlock;
       item.playBtnEl = playBtn;                            // để chuyển đổi icon play/stop khi đang đọc
       item.repeatBtnEl = repeatBtn;
       item.repeatActive = false;                            // trạng thái lặp liên tục của câu này
+      item.recordBtnEl = recordBtn;
+      item.recordPanelEl = recordPanel;
+      item.recordedBlob = null;                             // Blob ghi âm gần nhất của câu này (null = chưa ghi)
+      item.recordedUrl = null;                              // object URL tương ứng (để nghe lại/tải xuống, revoke khi ghi lại)
       item.wordSpans = allCellsInOrder.map(w => w.cell);  // dùng cho speakItem/highlight (cả từ lẫn số)
       item.wordCellData = allCellsInOrder;                 // dữ liệu đầy đủ (en/ipa/vi element) theo đúng thứ tự
       allWordCells.push(...wordCells);
