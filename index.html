@@ -1101,7 +1101,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
       </button>
     </div>
   </div>
-  <div id="focusContentArea" class="flex-1 overflow-y-auto px-4 sm:px-6 py-6 max-w-6xl w-full mx-auto"></div>
+  <div id="focusContentArea" class="flex-1 overflow-y-auto px-4 sm:px-6 py-6 max-w-6xl w-full mx-auto" style="-webkit-overflow-scrolling: touch;"></div>
   <!-- Thanh Đọc/Lặp/Dừng — CỐ ĐỊNH Ở ĐÁY, chính là #resultsToolbar được
        chuyển xuống đây nguyên vẹn (không tạo bản sao) khi vào chế độ này. -->
   <div id="focusBottomBar" class="flex-none bg-[var(--bg-card)] ring-1 ring-slate-200 dark:ring-slate-800 px-3 py-2.5 flex flex-wrap items-center justify-center gap-2"></div>
@@ -1983,6 +1983,34 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     btn.title = active ? "Đang lặp lại câu này — bấm để tắt" : "Lặp lại liên tục câu này";
   }
 
+  // Cuộn khung #focusContentArea (chế độ Tập trung) để câu đang đọc nằm
+  // ĐÚNG GIỮA — tự tính scrollTop thủ công bằng getBoundingClientRect thay
+  // vì chỉ dựa vào el.scrollIntoView({block:"center"}), vì trên 1 số trình
+  // duyệt mobile (đặc biệt Safari iOS bản cũ hơn 15.4) tuỳ chọn
+  // behavior:"smooth" của scrollIntoView KHÔNG được hỗ trợ và có thể bị bỏ
+  // qua hoàn toàn thay vì chỉ mất hiệu ứng mượt — khiến màn hình ĐỨNG YÊN,
+  // không cuộn gì cả (lỗi thực tế: không tự cuộn vào giữa trên mobile).
+  // Cách này tính trực tiếp scrollTop cần có rồi gán — ĐẢM BẢO luôn cuộn
+  // đúng vị trí dù trình duyệt có hỗ trợ cuộn mượt hay không.
+  function scrollSentenceToCenter(blockEl) {
+    const container = document.getElementById("focusContentArea");
+    if (!container || !blockEl) return;
+    const containerRect = container.getBoundingClientRect();
+    const blockRect = blockEl.getBoundingClientRect();
+    const blockCenterInContainer = (blockRect.top - containerRect.top) + blockRect.height / 2 + container.scrollTop;
+    const targetScrollTop = blockCenterInContainer - containerRect.height / 2;
+    const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+    const clamped = Math.max(0, Math.min(targetScrollTop, maxScroll));
+    const supportsSmoothScrollTo = typeof container.scrollTo === "function" && "scrollBehavior" in document.documentElement.style;
+    if (supportsSmoothScrollTo) {
+      try {
+        container.scrollTo({ top: clamped, behavior: "smooth" });
+        return;
+      } catch (e) { /* rơi xuống fallback nhảy ngay bên dưới */ }
+    }
+    container.scrollTop = clamped; // fallback: nhảy NGAY (không mượt) nhưng LUÔN vào đúng giữa
+  }
+
   function speakItem(item) {
     return new Promise((resolve) => {
       if (!("speechSynthesis" in window)) {
@@ -2016,7 +2044,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
         if (document.body.classList.contains("focus-active")) {
           const blockEl = item.sentenceBlockEl;
           requestAnimationFrame(() => requestAnimationFrame(() => {
-            blockEl.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+            scrollSentenceToCenter(blockEl);
           }));
         }
       }
