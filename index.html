@@ -2025,6 +2025,12 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     const targetScrollTop = blockCenterInContainer - containerRect.height / 2;
     const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
     const clamped = Math.max(0, Math.min(targetScrollTop, maxScroll));
+    // Bỏ qua nếu lệch RẤT ÍT so với vị trí hiện tại — nếu không, lần canh
+    // lại định kỳ (setInterval mỗi 400ms, xem recenterCurrentReadingBlock)
+    // sẽ liên tục NGẮT NGANG animation "smooth" đang chạy để khởi động lại
+    // 1 animation mới mỗi lần, gây cảm giác CUỘN GIẬT/KHÔNG MƯỢT dù đích
+    // đến gần như không đổi. Chỉ thực sự cuộn khi lệch đáng kể (>16px).
+    if (Math.abs(clamped - container.scrollTop) < 16) return;
     const supportsSmoothScrollTo = typeof container.scrollTo === "function" && "scrollBehavior" in document.documentElement.style;
     if (supportsSmoothScrollTo) {
       try {
@@ -2065,6 +2071,9 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     const targetScrollY = blockCenterDoc - visibleCenter;
     const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
     const clamped = Math.max(0, Math.min(targetScrollY, maxScroll));
+    // Giống scrollContainerToCenter — bỏ qua lệch nhỏ để tránh liên tục
+    // ngắt animation "smooth" mỗi lần setInterval canh lại, gây giật.
+    if (Math.abs(clamped - window.scrollY) < 16) return;
     const supportsSmoothScrollTo = "scrollBehavior" in document.documentElement.style;
     if (supportsSmoothScrollTo) {
       try {
@@ -2124,7 +2133,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   // bàn phím ảo, v.v.) — chỉ cần liên tục tự sửa lại đúng vị trí là chắc
   // chắn khắc phục được, kể cả khi nguyên nhân cụ thể trên máy người dùng
   // khác với những gì mô phỏng được ở đây.
-  setInterval(recenterCurrentReadingBlock, 400);
+  setInterval(recenterCurrentReadingBlock, 600);
 
   // Theo dõi riêng sự kiện CHUYỂN SANG/RA fullscreen thật (requestFullscreen
   // trong enterFocusMode) — lúc này trình duyệt ẨN/HIỆN thanh địa chỉ gây
