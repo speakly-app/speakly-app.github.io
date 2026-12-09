@@ -1103,8 +1103,13 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   </div>
   <div id="focusContentArea" class="flex-1 overflow-y-auto px-4 sm:px-6 py-6 max-w-6xl w-full mx-auto" style="-webkit-overflow-scrolling: touch;"></div>
   <!-- Thanh Đọc/Lặp/Dừng — CỐ ĐỊNH Ở ĐÁY, chính là #resultsToolbar được
-       chuyển xuống đây nguyên vẹn (không tạo bản sao) khi vào chế độ này. -->
-  <div id="focusBottomBar" class="flex-none bg-[var(--bg-card)] ring-1 ring-slate-200 dark:ring-slate-800 px-3 py-2.5 flex flex-wrap items-center justify-center gap-2"></div>
+       chuyển xuống đây nguyên vẹn (không tạo bản sao) khi vào chế độ này.
+       Overlay này "fixed inset:0" chạm SÁT mép màn hình thật, nên cần
+       padding-bottom theo env(safe-area-inset-bottom) — tránh bị tai thỏ/
+       vạch cử chỉ (home indicator) của điện thoại hoặc thanh địa chỉ co
+       lại của Safari che mất, giống cách #resultsToolbar ở chế độ thường
+       đã làm (xem CSS "@media max-width:639px #resultsToolbar"). -->
+  <div id="focusBottomBar" class="flex-none bg-[var(--bg-card)] ring-1 ring-slate-200 dark:ring-slate-800 px-3 py-2.5 flex flex-wrap items-center justify-center gap-2" style="padding-bottom: max(10px, env(safe-area-inset-bottom));"></div>
 </div>
 
 <!-- ================================================================
@@ -2067,6 +2072,26 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     }
   }
 
+  // Theo dõi CÂU đang đọc hiện tại để tự canh lại giữa khi kích thước
+  // khung nhìn thay đổi GIỮA LÚC đang đọc — trên mobile, thanh địa chỉ/
+  // toolbar của trình duyệt (Safari/Chrome) thường TỰ ẨN/HIỆN khi người
+  // dùng cuộn trang, khiến window.innerHeight (hoặc chiều cao thật của
+  // overlay toàn màn hình) đổi NGAY SAU lần canh giữa đầu tiên — kết quả
+  // là câu chữ vừa canh giữa xong lại bị lệch, có thể bị trôi xuống dưới
+  // thanh công cụ/khung bị che (lỗi thực tế: "chạy bị che chữ" trên mobile,
+  // kể cả trong chế độ Tập trung). Lắng nghe resize của window VÀ
+  // visualViewport (chuẩn mới, báo đúng vùng nhìn thấy thật trên mobile)
+  // để tự canh lại NGAY khi kích thước khung nhìn vừa ổn định.
+  let currentReadingBlockEl = null;
+  function recenterCurrentReadingBlock() {
+    if (document.body.classList.contains("is-reading") && currentReadingBlockEl) {
+      scrollSentenceToCenter(currentReadingBlockEl);
+    }
+  }
+  window.addEventListener("resize", recenterCurrentReadingBlock);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", recenterCurrentReadingBlock);
+  }
 
   function speakItem(item) {
     return new Promise((resolve) => {
@@ -2102,6 +2127,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
         // vị trí cuộn — tính ngay lúc vừa thêm class dễ bị lệch 1 chút vì
         // layout chưa kịp cập nhật xong.
         const blockEl = item.sentenceBlockEl;
+        currentReadingBlockEl = blockEl;
         requestAnimationFrame(() => requestAnimationFrame(() => {
           scrollSentenceToCenter(blockEl);
         }));
@@ -2115,6 +2141,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
 
       const cleanup = () => {
         if (item.sentenceBlockEl) item.sentenceBlockEl.classList.remove("active-playing");
+        if (currentReadingBlockEl === item.sentenceBlockEl) currentReadingBlockEl = null;
         item.wordSpans.forEach(cell => cell.classList.remove("speaking"));
         setSentencePlayButtonState(item, false);
         resolve();
