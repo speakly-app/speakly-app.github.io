@@ -1023,6 +1023,13 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
         </select>
         <i data-lucide="chevron-down" class="w-3.5 h-3.5 absolute right-2.5 pointer-events-none text-slate-400"></i>
       </div>
+      <!-- Khác với dropdown "Bài mẫu..." ở trên (nạp NGUYÊN 1 bài, thay hết
+           ô nhập) — nút này mở popup cho CHỌN TỪNG CÂU theo ý muốn, kể cả
+           trộn câu từ nhiều bài mẫu khác nhau, rồi CHÈN THÊM vào ô nhập
+           (không xoá nội dung đang có). Xem #samplePickerOverlay. -->
+      <button id="samplePickerBtn" class="inline-flex items-center gap-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle-hover)] text-slate-700 dark:text-slate-200 font-medium text-sm px-3.5 py-2.5 rounded-xl transition active:scale-95" aria-label="Chọn từng câu từ các bài mẫu để ghép tuỳ ý" data-tip="Chọn câu">
+        <i data-lucide="list-checks" class="w-4 h-4"></i> <span class="hidden sm:inline">Chọn câu</span>
+      </button>
       <button id="clearBtn" class="inline-flex items-center gap-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 font-medium text-sm px-3.5 py-2.5 rounded-xl transition active:scale-95">
         <i data-lucide="trash-2" class="w-4 h-4"></i> Xoá hết
       </button>
@@ -1144,6 +1151,41 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   <p id="wordDetailVi" class="text-slate-700 dark:text-slate-200 text-sm mt-2 leading-relaxed"></p>
 </div>
 
+<!-- ================================================================
+     CHỌN CÂU TỪ BÀI MẪU — khác với dropdown "Bài mẫu..." (nạp NGUYÊN 1
+     bài mẫu, thay hết nội dung ô nhập), popup này cho chọn TỪNG CÂU theo
+     ý muốn (1 câu, 2 câu, 3 câu...), kể cả TRỘN câu từ NHIỀU bài mẫu khác
+     nhau — các câu đã chọn (dù ở bài mẫu nào) được CHÈN THÊM vào ô nhập,
+     không xoá nội dung đang có. Chọn lưu qua lại được mỗi lần chuyển tab
+     bài mẫu (Set toàn cục, xem samplePickerSelections trong JS).
+     ================================================================ -->
+<div id="samplePickerOverlay" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+  <div class="bg-[var(--bg-card)] rounded-2xl ring-1 ring-slate-200 dark:ring-slate-800 shadow-2xl w-full max-w-lg max-h-[85vh] flex flex-col">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex-none">
+      <h3 class="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+        <i data-lucide="list-checks" class="w-4 h-4 text-[var(--accent-500)]"></i> Chọn câu từ bài mẫu
+      </h3>
+      <button id="samplePickerCloseBtn" aria-label="Đóng" class="w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:bg-[var(--bg-subtle)] hover:text-slate-600 dark:hover:text-slate-200 transition">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+    <!-- Tab chọn ĐANG XEM bài mẫu nào — lựa chọn (checkbox) của các bài
+         mẫu KHÁC vẫn được giữ nguyên khi chuyển tab, cho phép trộn câu từ
+         nhiều bài mẫu khác nhau vào cùng 1 lượt chèn. -->
+    <div id="samplePickerTabs" class="flex flex-wrap gap-1.5 px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex-none"></div>
+    <div id="samplePickerList" class="flex-1 overflow-y-auto px-5 py-3 space-y-1"></div>
+    <div class="flex items-center justify-between gap-2 px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 flex-none">
+      <span id="samplePickerCount" class="text-xs font-medium text-slate-500 dark:text-slate-400 flex-none">Đã chọn: 0 câu</span>
+      <div class="flex items-center gap-2">
+        <button id="samplePickerClearBtn" class="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition px-2 py-1.5 rounded-lg">Bỏ chọn hết</button>
+        <button id="samplePickerInsertBtn" class="inline-flex items-center gap-1.5 bg-[var(--accent-600)] hover:bg-[var(--accent-700)] text-white font-semibold text-sm px-4 py-2 rounded-xl transition active:scale-95">
+          <i data-lucide="plus" class="w-4 h-4"></i> Chèn vào ô nhập
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
 
 <script>
 /* ======================================================================
@@ -1159,6 +1201,14 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   const processBtn         = document.getElementById("processBtn");
   const processBtnLabel    = document.getElementById("processBtnLabel");
   const sampleSelectEl     = document.getElementById("sampleSelect");
+  const samplePickerBtn        = document.getElementById("samplePickerBtn");
+  const samplePickerOverlay    = document.getElementById("samplePickerOverlay");
+  const samplePickerCloseBtn   = document.getElementById("samplePickerCloseBtn");
+  const samplePickerTabs       = document.getElementById("samplePickerTabs");
+  const samplePickerList       = document.getElementById("samplePickerList");
+  const samplePickerCount      = document.getElementById("samplePickerCount");
+  const samplePickerClearBtn   = document.getElementById("samplePickerClearBtn");
+  const samplePickerInsertBtn  = document.getElementById("samplePickerInsertBtn");
   const clearBtn            = document.getElementById("clearBtn");
   const groupSizeToggleEl   = document.getElementById("groupSizeToggle");
   const fontScaleToggleEl   = document.getElementById("fontScaleToggle");
@@ -3139,6 +3189,125 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
       saveState();
     }
     sampleSelectEl.value = "";
+  });
+
+  // ------------------------------------------------------------------
+  // "CHỌN CÂU" — khác dropdown "Bài mẫu..." (nạp NGUYÊN 1 bài, thay hết ô
+  // nhập): popup này tách mỗi bài mẫu ra TỪNG CÂU, cho tick chọn 1/2/3...
+  // câu tuỳ ý, TRỘN được câu từ NHIỀU bài mẫu khác nhau trong cùng 1 lượt,
+  // rồi CHÈN THÊM (không xoá) vào ô nhập — mỗi câu đã chọn thành 1 "đoạn"
+  // riêng (ngăn bởi dòng trống) để có pause rõ ràng giữa các câu không
+  // liên quan khi đọc, vì chúng có thể đến từ các bài khác hẳn nhau.
+  // ------------------------------------------------------------------
+  const sampleSentencesCache = []; // cache theo sampleIdx, tránh tách câu lại mỗi lần mở popup
+  function getSampleSentences(sampleIdx) {
+    if (!sampleSentencesCache[sampleIdx]) {
+      sampleSentencesCache[sampleIdx] = splitIntoParagraphsAndSentences(SAMPLE_TEXTS[sampleIdx]).map(e => e.sentence);
+    }
+    return sampleSentencesCache[sampleIdx];
+  }
+
+  const samplePickerSelections = new Set(); // key: "sampleIdx|sentenceIdx" — giữ nguyên khi đổi tab, cho phép trộn nhiều bài
+  let samplePickerActiveTab = 0;
+
+  function renderSamplePickerTabs() {
+    samplePickerTabs.innerHTML = "";
+    SAMPLE_TEXTS.forEach((_, i) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = "Bài mẫu " + (i + 1);
+      btn.className = "sample-picker-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition" +
+        (i === samplePickerActiveTab
+          ? " bg-[var(--accent-600)] text-white"
+          : " bg-[var(--bg-subtle)] text-slate-600 dark:text-slate-300 hover:bg-[var(--bg-subtle-hover)]");
+      btn.addEventListener("click", () => {
+        samplePickerActiveTab = i;
+        renderSamplePickerTabs();
+        renderSamplePickerList();
+      });
+      samplePickerTabs.appendChild(btn);
+    });
+  }
+
+  function renderSamplePickerList() {
+    samplePickerList.innerHTML = "";
+    const sentences = getSampleSentences(samplePickerActiveTab);
+    sentences.forEach((sentence, sIdx) => {
+      const key = samplePickerActiveTab + "|" + sIdx;
+      const label = document.createElement("label");
+      label.className = "flex items-start gap-2.5 p-2 rounded-lg hover:bg-[var(--bg-subtle)] cursor-pointer text-sm text-slate-700 dark:text-slate-200 leading-relaxed";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.className = "mt-0.5 flex-none w-4 h-4 accent-[var(--accent-600)]";
+      checkbox.checked = samplePickerSelections.has(key);
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) samplePickerSelections.add(key);
+        else samplePickerSelections.delete(key);
+        updateSamplePickerCount();
+      });
+      const span = document.createElement("span");
+      span.textContent = sentence;
+      label.appendChild(checkbox);
+      label.appendChild(span);
+      samplePickerList.appendChild(label);
+    });
+  }
+
+  function updateSamplePickerCount() {
+    const n = samplePickerSelections.size;
+    samplePickerCount.textContent = "Đã chọn: " + n + " câu";
+    samplePickerInsertBtn.disabled = n === 0;
+    samplePickerInsertBtn.classList.toggle("opacity-50", n === 0);
+    samplePickerInsertBtn.classList.toggle("cursor-not-allowed", n === 0);
+  }
+
+  function openSamplePicker() {
+    renderSamplePickerTabs();
+    renderSamplePickerList();
+    updateSamplePickerCount();
+    samplePickerOverlay.classList.remove("hidden");
+    if (window.lucide) lucide.createIcons({ root: samplePickerOverlay });
+  }
+
+  function closeSamplePicker() {
+    samplePickerOverlay.classList.add("hidden");
+  }
+
+  samplePickerBtn.addEventListener("click", openSamplePicker);
+  samplePickerCloseBtn.addEventListener("click", closeSamplePicker);
+  // Bấm ra ngoài khung (vào lớp phủ mờ) cũng đóng — KHÔNG đóng khi bấm vào
+  // chính khung popup (kiểm tra target === overlay, không phải con bên trong).
+  samplePickerOverlay.addEventListener("click", (e) => {
+    if (e.target === samplePickerOverlay) closeSamplePicker();
+  });
+  samplePickerClearBtn.addEventListener("click", () => {
+    samplePickerSelections.clear();
+    renderSamplePickerList();
+    updateSamplePickerCount();
+  });
+  samplePickerInsertBtn.addEventListener("click", () => {
+    if (samplePickerSelections.size === 0) return;
+    // Sắp xếp theo đúng thứ tự bài mẫu -> thứ tự câu trong bài (không phải
+    // thứ tự bấm tick) — dễ đoán kết quả hơn, giống thứ tự xuất hiện gốc.
+    const keys = Array.from(samplePickerSelections).sort((a, b) => {
+      const [sa, ia] = a.split("|").map(Number);
+      const [sb, ib] = b.split("|").map(Number);
+      return sa !== sb ? sa - sb : ia - ib;
+    });
+    const sentences = keys.map(k => {
+      const [sIdx, iIdx] = k.split("|").map(Number);
+      return getSampleSentences(sIdx)[iIdx];
+    });
+    // Mỗi câu chọn thành 1 "đoạn" riêng (ngăn dòng trống) — các câu có thể
+    // đến từ bài khác hẳn nhau, tách đoạn để có khoảng nghỉ rõ ràng khi đọc,
+    // không bị dính liền thành 1 đoạn văn không liên quan.
+    const block = sentences.join("\n\n");
+    inputText.value = inputText.value.trim().length > 0
+      ? inputText.value.replace(/\s+$/, "") + "\n\n" + block
+      : block;
+    saveState();
+    samplePickerSelections.clear();
+    closeSamplePicker();
   });
 
   clearBtn.addEventListener("click", () => {
