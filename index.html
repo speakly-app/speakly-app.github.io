@@ -2002,13 +2002,22 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
 
       if (item.sentenceBlockEl) {
         item.sentenceBlockEl.classList.add("active-playing");
-        // Ở chế độ Tập trung (focus mode): câu đang đọc được zoom to + cần
-        // nằm GIỮA khung nhìn để nhìn focus hơn (yêu cầu thực tế) — cuộn mượt
-        // tới giữa NGAY lúc câu này bắt đầu, không chờ scroll "nearest" theo
-        // từng từ (highlightSingleWord) vì nearest chỉ cuộn khi đã ra khỏi
-        // khung nhìn, không chủ động đưa câu MỚI vào GIỮA màn hình.
-        if (document.body.classList.contains("focus-active") && spotlightZoomActive) {
-          item.sentenceBlockEl.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+        // Ở chế độ Tập trung (focus mode): câu đang đọc LUÔN cần cuộn vào
+        // GIỮA khung nhìn để dễ nhìn — KHÔNG phụ thuộc vào việc hiệu ứng
+        // "zoom" (phóng to + dim các câu khác) đang BẬT hay TẮT. Trước đây
+        // lỡ gộp chung điều kiện spotlightZoomActive nên tắt zoom là mất
+        // luôn cả việc cuộn giữa — tách riêng 2 việc này: zoom chỉ còn
+        // quyết định phần SCALE/DIM (CSS, xem khối "HIỆU ỨNG SPOTLIGHT"),
+        // còn cuộn vào giữa thì luôn chạy khi đang ở focus mode.
+        // Dùng requestAnimationFrame (2 lần) để đợi layout ổn định (margin
+        // của .active-playing vừa đổi có transition riêng) trước khi tính
+        // vị trí cuộn — tính ngay lúc vừa thêm class dễ bị lệch 1 chút vì
+        // layout chưa kịp cập nhật xong.
+        if (document.body.classList.contains("focus-active")) {
+          const blockEl = item.sentenceBlockEl;
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            blockEl.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+          }));
         }
       }
       setSentencePlayButtonState(item, true);
