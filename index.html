@@ -2115,6 +2115,28 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     window.visualViewport.addEventListener("resize", recenterCurrentReadingBlock);
   }
 
+  // DỰ PHÒNG MẠNH HƠN cho mobile thật (không giả lập được đầy đủ mọi hành
+  // vi của Safari iOS/Chrome Android lúc test) — thay vì chỉ dựa vào các
+  // sự kiện "resize" (có thể KHÔNG bắn ra, hoặc bắn trễ, tuỳ engine/thiết
+  // bị thật), tự ĐỊNH KỲ canh lại giữa trong SUỐT lúc câu đang được đọc.
+  // Cách này không cần biết CHÍNH XÁC lý do gì làm khung nhìn đổi (thanh
+  // địa chỉ tự ẩn/hiện, chuyển fullscreen thật xong mới đổi kích thước,
+  // bàn phím ảo, v.v.) — chỉ cần liên tục tự sửa lại đúng vị trí là chắc
+  // chắn khắc phục được, kể cả khi nguyên nhân cụ thể trên máy người dùng
+  // khác với những gì mô phỏng được ở đây.
+  setInterval(recenterCurrentReadingBlock, 400);
+
+  // Theo dõi riêng sự kiện CHUYỂN SANG/RA fullscreen thật (requestFullscreen
+  // trong enterFocusMode) — lúc này trình duyệt ẨN/HIỆN thanh địa chỉ gây
+  // một bước NHẢY kích thước khung nhìn ngay sau khi vào focus mode, có
+  // thể làm câu đang đọc (nếu vừa canh giữa đúng lúc TRƯỚC khi nhảy) bị
+  // lệch lại ngay sau đó. Đợi 1 khoảng ngắn cho hiệu ứng chuyển đổi hoàn
+  // tất rồi canh lại cho chắc.
+  document.addEventListener("fullscreenchange", () => {
+    setTimeout(recenterCurrentReadingBlock, 150);
+    setTimeout(recenterCurrentReadingBlock, 500);
+  });
+
   function speakItem(item) {
     return new Promise((resolve) => {
       if (!("speechSynthesis" in window)) {
