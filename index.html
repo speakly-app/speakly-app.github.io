@@ -237,7 +237,7 @@
        cục khó đọc. Đổi sang: TẤT CẢ 5 nút gộp chung 1 HÀNG NGANG nằm TRÊN
        cùng, đoạn text (câu) xuống dòng NGAY DƯỚI và chiếm trọn 100% chiều
        rộng — dễ nhìn, dễ theo dõi hơn hẳn khi đọc bằng 1 tay. */
-    .sentence-block { flex-direction: column; }
+    .sentence-main-row { flex-direction: column; }
     .sentence-controls-col {
       flex-direction: row !important; align-items: center; margin-top: 0; margin-right: 0;
       margin-bottom: 6px; gap: 10px;
@@ -3131,7 +3131,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
       // sentenceBlock giờ là flex-col (để chứa thêm khung kết quả ghi âm
       // bên dưới, full-width, xem recordPanel).
       const sentenceMainRow = document.createElement("div");
-      sentenceMainRow.className = "flex items-start";
+      sentenceMainRow.className = "sentence-main-row flex items-start";
       sentenceMainRow.appendChild(controlsCol);
       sentenceMainRow.appendChild(row);
 
