@@ -1067,27 +1067,14 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
       <button id="processBtn" class="relative inline-flex items-center gap-1.5 bg-[var(--accent-600)] hover:bg-[var(--accent-700)] text-white font-semibold text-sm px-4 py-2.5 rounded-xl shadow-sm shadow-[var(--accent-600)]/25 transition active:scale-95">
         <i data-lucide="sparkles" class="w-4 h-4"></i> <span id="processBtnLabel">Xử lý văn bản</span>
       </button>
-      <div class="relative inline-flex items-center gap-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle-hover)] text-slate-700 dark:text-slate-200 font-medium text-sm pl-3.5 pr-7 py-2.5 rounded-xl transition">
-        <i data-lucide="file-plus-2" class="w-4 h-4 flex-none"></i>
-        <select id="sampleSelect" class="appearance-none bg-transparent border-0 text-sm font-medium focus:outline-none focus:ring-0 cursor-pointer max-w-[110px]">
-          <option value="" selected>Bài mẫu...</option>
-          <option value="1">Bài mẫu 1</option>
-          <option value="2">Bài mẫu 2</option>
-          <option value="3">Bài mẫu 3</option>
-          <option value="4">Bài mẫu 4</option>
-          <option value="5">Bài mẫu 5</option>
-          <option value="6">Bài mẫu 6</option>
-          <option value="7">Bài mẫu 7</option>
-          <option value="8">Bài mẫu 8</option>
-        </select>
-        <i data-lucide="chevron-down" class="w-3.5 h-3.5 absolute right-2.5 pointer-events-none text-slate-400"></i>
-      </div>
-      <!-- Khác với dropdown "Bài mẫu..." ở trên (nạp NGUYÊN 1 bài, thay hết
-           ô nhập) — nút này mở popup cho CHỌN TỪNG CÂU theo ý muốn, kể cả
-           trộn câu từ nhiều bài mẫu khác nhau, rồi CHÈN THÊM vào ô nhập
-           (không xoá nội dung đang có). Xem #samplePickerOverlay. -->
-      <button id="samplePickerBtn" class="inline-flex items-center gap-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle-hover)] text-slate-700 dark:text-slate-200 font-medium text-sm px-3.5 py-2.5 rounded-xl transition active:scale-95" aria-label="Chọn từng câu từ các bài mẫu để ghép tuỳ ý" data-tip="Chọn câu">
-        <i data-lucide="list-checks" class="w-4 h-4"></i> <span class="hidden sm:inline">Chọn câu</span>
+      <!-- 1 nút DUY NHẤT cho mọi việc liên quan "bài mẫu" — trước đây có 2
+           chỗ riêng (dropdown nạp nguyên 1 bài + nút popup chọn từng câu)
+           gây rối, dễ nhầm. Giờ gộp lại: bấm vào đây mở popup, trong đó
+           vừa chọn NGUYÊN 1 (hoặc nhiều) bài mẫu qua tick "Chọn cả bài mẫu
+           này", vừa chọn lẻ TỪNG CÂU theo ý, trộn tuỳ ý giữa các bài —
+           xem #samplePickerOverlay. -->
+      <button id="samplePickerBtn" class="inline-flex items-center gap-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle-hover)] text-slate-700 dark:text-slate-200 font-medium text-sm px-3.5 py-2.5 rounded-xl transition active:scale-95" aria-label="Chọn bài mẫu hoặc từng câu để chèn vào ô nhập" data-tip="Bài mẫu">
+        <i data-lucide="file-plus-2" class="w-4 h-4"></i> <span class="hidden sm:inline">Bài mẫu</span>
       </button>
       <button id="clearBtn" class="inline-flex items-center gap-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 font-medium text-sm px-3.5 py-2.5 rounded-xl transition active:scale-95">
         <i data-lucide="trash-2" class="w-4 h-4"></i> Xoá hết
@@ -1259,7 +1246,6 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   const inputText          = document.getElementById("inputText");
   const processBtn         = document.getElementById("processBtn");
   const processBtnLabel    = document.getElementById("processBtnLabel");
-  const sampleSelectEl     = document.getElementById("sampleSelect");
   const samplePickerBtn        = document.getElementById("samplePickerBtn");
   const samplePickerOverlay    = document.getElementById("samplePickerOverlay");
   const samplePickerCloseBtn   = document.getElementById("samplePickerCloseBtn");
@@ -3523,27 +3509,11 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   // 15. Gắn sự kiện
   // ----------------------------------------------------------------------
   processBtn.addEventListener("click", processText);
-  // Chọn 1 trong 8 bài mẫu (chia theo cấu trúc bài viết gốc) -> CHÈN THÊM
-  // vào ô nhập (không xoá nội dung đang có) rồi tự đặt lại dropdown về
-  // trạng thái "Bài mẫu..." để lần sau vẫn chọn lại được cùng 1 số mà vẫn
-  // kích hoạt sự kiện "change". CHÈN THÊM (không phải THAY HẾT như trước)
-  // để: 1) chọn được NHIỀU HƠN 1 bài mẫu (chọn lần lượt nhiều lần, mỗi lần
-  // lại nối thêm 1 bài); 2) không xoá mất các câu đã chọn từ popup "Chọn
-  // câu" trước đó — lỗi thực tế đã gặp: chọn câu xong, lỡ chọn thêm 1 bài
-  // mẫu ở dropdown này là mất hết câu vừa chọn vì bị ghi đè toàn bộ ô nhập.
-  sampleSelectEl.addEventListener("change", () => {
-    const idx = parseInt(sampleSelectEl.value, 10);
-    if (!isNaN(idx) && SAMPLE_TEXTS[idx - 1]) {
-      appendToInputText(SAMPLE_TEXTS[idx - 1]);
-      saveState();
-    }
-    sampleSelectEl.value = "";
-  });
 
   // Nối thêm 1 khối văn bản vào CUỐI ô nhập hiện có, cách bằng 1 dòng
-  // trống (coi là đoạn mới) — dùng CHUNG cho cả dropdown "Bài mẫu..." và
-  // popup "Chọn câu", đảm bảo 2 chỗ này luôn cộng dồn nhất quán, không bao
-  // giờ ghi đè làm mất nội dung đã có từ chỗ kia.
+  // trống (coi là đoạn mới) — dùng CHUNG cho mọi cách chèn từ popup "Bài
+  // mẫu" (chọn trọn bài hay chọn lẻ từng câu), đảm bảo luôn cộng dồn nhất
+  // quán, không bao giờ ghi đè làm mất nội dung đã có.
   function appendToInputText(block) {
     inputText.value = inputText.value.trim().length > 0
       ? inputText.value.replace(/\s+$/, "") + "\n\n" + block
