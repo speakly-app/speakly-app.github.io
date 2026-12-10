@@ -566,14 +566,6 @@
   .dark .toggle-view-btn.is-off { background: rgba(251,191,36,.18); color: #fcd34d; }
   .dark .toggle-view-btn.is-off:hover { background: rgba(251,191,36,.28); }
 
-  /* Nút "Shadowing" — khác các nút .toggle-view-btn khác (mặc định ON, tắt
-     mới đổi màu): nút này mặc định TẮT, bật mới cần nổi bật, nên dùng
-     class riêng thay vì "is-off". */
-  #shadowingModeBtn.is-on { background: var(--accent-600); color: #fff; }
-  #shadowingModeBtn.is-on:hover { background: var(--accent-700); }
-  .dark #shadowingModeBtn.is-on { background: var(--accent-500); color: #fff; }
-  .dark #shadowingModeBtn.is-on:hover { background: var(--accent-400); }
-
   /* Dải tuỳ chọn Shadowing (số lần lặp + ghi âm kèm) — tái dùng đúng kiểu
      segmented control "Số câu/khối" cho nhất quán. */
   .shadowing-repeat-btn {
@@ -917,20 +909,10 @@
       <i data-lucide="play" class="w-[18px] h-[18px]"></i> <span class="toolbar-btn-label"><span class="sm:hidden">Đọc</span><span class="hidden sm:inline">Đọc toàn bộ</span></span>
     </button>
     <button id="repeatAllBtn" class="repeat-all-btn inline-flex items-center gap-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle-hover)] text-slate-700 dark:text-slate-200 font-semibold text-sm px-4 py-2.5 rounded-xl transition active:scale-95" aria-label="Lặp lại toàn bộ văn bản liên tục">
-      <i data-lucide="repeat" class="w-[18px] h-[18px]"></i> <span class="toolbar-btn-label">Lặp lại</span>
+      <i data-lucide="repeat" class="w-[18px] h-[18px]"></i> <span class="toolbar-btn-label"><span class="sm:hidden">Lặp</span><span class="hidden sm:inline">Lặp lại</span></span>
     </button>
     <button id="stopAllBtn" class="inline-flex items-center gap-2 bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-500/20 font-semibold text-sm px-4 py-2.5 rounded-xl transition active:scale-95">
       <i data-lucide="square" class="w-[18px] h-[18px]"></i> <span class="toolbar-btn-label"><span class="sm:hidden">Dừng</span><span class="hidden sm:inline">Dừng ngay</span></span>
-    </button>
-    <div class="w-px h-7 bg-slate-200 dark:bg-slate-700 mx-1 toolbar-divider hidden sm:block"></div>
-    <!-- LUYỆN SHADOWING: mỗi câu tự đọc lặp vài lần liên tiếp rồi mới tự
-         chuyển câu kế (không cần bấm tay từng câu) — người dùng nói theo
-         ("shadow") ngay trong lúc nghe. Bấm vào mở thêm 1 dải tuỳ chọn nhỏ
-         (#shadowingOptionsBar) để chỉnh số lần lặp + bật ghi âm kèm (chỉ
-         để nghe lại/tải xuống tự kiểm tra, KHÔNG tự chấm % — xem lý do ở
-         #shadowingHeadphoneNote). Xem setShadowingMode() trong JS. -->
-    <button id="shadowingModeBtn" aria-label="Luyện Shadowing: mỗi câu tự lặp vài lần rồi chuyển câu, nói theo trong lúc nghe" data-tip="Shadowing" class="toggle-view-btn inline-flex items-center gap-1.5 font-medium text-sm px-3.5 py-2.5 rounded-xl transition active:scale-95">
-      <span class="toggle-view-icon"><i data-lucide="repeat-2" class="w-4 h-4"></i></span> <span class="toolbar-btn-label">Shadowing</span>
     </button>
     <div class="w-px h-7 bg-slate-200 dark:bg-slate-700 mx-1 toolbar-divider hidden sm:block"></div>
     <!-- Ẩn/hiện riêng dòng Anh gốc, IPA và nghĩa — để tập trung đọc thuần
@@ -963,6 +945,15 @@
     <button id="printBtnDesktop" aria-label="In văn bản" data-tip="In" class="hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-[var(--bg-subtle)] hover:text-slate-700 dark:hover:text-slate-200 transition">
       <i data-lucide="printer" class="w-4 h-4"></i>
     </button>
+    <!-- LUYỆN SHADOWING — tính năng phụ, ít dùng hơn Đọc/Lặp/Dừng nên
+         KHÔNG đặt ở hàng nút chính (menu chính), chỉ 1 icon nhỏ gọn ở đây
+         (desktop) + 1 dòng trong popover "Thêm" (mobile) mở ra 1 modal cài
+         đặt riêng #shadowingSettingsOverlay. Dấu chấm xanh nhỏ báo đang
+         BẬT, không cần mở modal mới biết. -->
+    <button id="shadowingSettingsBtnDesktop" aria-label="Cài đặt Luyện Shadowing" data-tip="Shadowing" class="hidden sm:inline-flex relative items-center justify-center w-9 h-9 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-[var(--bg-subtle)] hover:text-slate-700 dark:hover:text-slate-200 transition">
+      <i data-lucide="repeat-2" class="w-4 h-4"></i>
+      <span class="shadowing-on-dot hidden absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[var(--accent-500)]"></span>
+    </button>
 
     <div class="flex-1 min-w-[8px]"></div>
 
@@ -973,7 +964,7 @@
          qua hàm updateFocusModeButtonUI() — cùng 1 nút xử lý cả vào/ra. -->
     <button id="focusModeBtn" aria-label="Mở chế độ tập trung đọc toàn màn hình" data-tip="Tập trung" class="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle-hover)] font-semibold text-sm px-3.5 py-2.5 rounded-xl transition active:scale-95">
       <span id="focusModeIconWrap" class="icon-wrap inline-flex"><i data-lucide="focus" class="w-4 h-4"></i></span>
-      <span id="focusModeLabel" class="toolbar-btn-label"><span id="focusModeLabelMobile" class="sm:hidden">Tập trung</span><span id="focusModeLabelDesktop" class="hidden sm:inline">Tập trung</span></span>
+      <span id="focusModeLabel" class="toolbar-btn-label"><span id="focusModeLabelMobile" class="sm:hidden">Tập</span><span id="focusModeLabelDesktop" class="hidden sm:inline">Tập trung</span></span>
     </button>
 
     <!-- MOBILE ONLY: gom ẩn/hiện Anh-IPA-Nghĩa + Copy/Tải/In (đã có bản
@@ -1006,30 +997,13 @@
         <button id="printBtn" class="w-full flex items-center gap-2 text-left text-sm text-slate-600 dark:text-slate-300 hover:bg-[var(--bg-subtle-hover)] px-3 py-2 transition">
           <i data-lucide="printer" class="w-4 h-4"></i> In
         </button>
+        <div class="h-px bg-slate-200 dark:bg-slate-700 my-1"></div>
+        <button id="shadowingSettingsBtnMobile" class="w-full flex items-center gap-2 text-left text-sm text-slate-600 dark:text-slate-300 hover:bg-[var(--bg-subtle-hover)] px-3 py-2 transition relative">
+          <i data-lucide="repeat-2" class="w-4 h-4"></i> Luyện Shadowing
+          <span class="shadowing-on-dot hidden absolute right-3 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-[var(--accent-500)]"></span>
+        </button>
       </div>
     </div>
-  </div>
-
-  <!-- Dải tuỳ chọn Shadowing — chỉ hiện khi bật nút "Shadowing" ở trên.
-       Gọn trong 1 hàng: chỉnh số lần lặp mỗi câu + bật/tắt ghi âm kèm +
-       cảnh báo tai nghe (chỉ hiện khi ghi âm kèm đang BẬT, vì lúc đó mic
-       mới có nguy cơ ghi lẫn tiếng loa đang phát TTS). -->
-  <div id="shadowingOptionsBar" class="hidden items-center gap-3 flex-wrap border-t border-slate-200/70 dark:border-slate-800/70 max-w-6xl mx-auto px-4 sm:px-6 py-2.5 text-xs">
-    <span class="flex items-center gap-1.5 font-semibold text-slate-500 dark:text-slate-400">
-      <i data-lucide="repeat-2" class="w-3.5 h-3.5"></i> Lặp mỗi câu
-    </span>
-    <div id="shadowingRepeatToggle" class="inline-flex rounded-md bg-[var(--bg-subtle)] p-0.5 ring-1 ring-slate-200 dark:ring-slate-700">
-      <button type="button" class="shadowing-repeat-btn" data-count="2">2 lần</button>
-      <button type="button" class="shadowing-repeat-btn" data-count="3">3 lần</button>
-      <button type="button" class="shadowing-repeat-btn" data-count="4">4 lần</button>
-    </div>
-    <label class="inline-flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300 cursor-pointer select-none">
-      <input type="checkbox" id="shadowingRecordCb" class="w-3.5 h-3.5 accent-[var(--accent-600)]">
-      <i data-lucide="mic" class="w-3.5 h-3.5"></i> Ghi âm kèm (nghe lại / tải xuống để tự kiểm tra)
-    </label>
-    <span id="shadowingHeadphoneNote" class="hidden items-center gap-1.5 text-amber-600 dark:text-amber-400 font-medium">
-      <i data-lucide="headphones" class="w-3.5 h-3.5 flex-none"></i> Nên dùng tai nghe — nếu không, mic có thể ghi lẫn tiếng loa đang đọc.
-    </span>
   </div>
 </header>
 
@@ -1287,6 +1261,55 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   </div>
 </div>
 
+<!-- ================================================================
+     CÀI ĐẶT LUYỆN SHADOWING — gom hết vào 1 modal duy nhất (tắt/bật +
+     số lần lặp + ghi âm kèm), mở từ 1 icon nhỏ gọn (desktop) hoặc 1 dòng
+     trong popover "Thêm" (mobile) — KHÔNG đặt trực tiếp ở hàng nút chính
+     vì đây là tính năng phụ, ít dùng hơn Đọc/Lặp/Dừng/Tập trung.
+     ================================================================ -->
+<div id="shadowingSettingsOverlay" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+  <div class="bg-[var(--bg-card)] rounded-2xl ring-1 ring-slate-200 dark:ring-slate-800 shadow-2xl w-full max-w-sm">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
+      <h3 class="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+        <i data-lucide="repeat-2" class="w-4 h-4 text-[var(--accent-500)]"></i> Luyện Shadowing
+      </h3>
+      <button id="shadowingSettingsCloseBtn" aria-label="Đóng" class="w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:bg-[var(--bg-subtle)] hover:text-slate-600 dark:hover:text-slate-200 transition">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+    <div class="px-5 py-4 space-y-4">
+      <p class="text-xs text-slate-500 dark:text-slate-400">Mỗi câu tự đọc lặp vài lần rồi tự chuyển sang câu kế — không cần bấm tay từng câu, bạn chỉ cần nói theo lúc nghe.</p>
+      <label class="flex items-center justify-between cursor-pointer select-none">
+        <span class="text-sm font-semibold text-slate-700 dark:text-slate-200">Bật Shadowing</span>
+        <input type="checkbox" id="shadowingModeCb" class="w-5 h-5 accent-[var(--accent-600)]">
+      </label>
+
+      <div id="shadowingOptionsBar" class="hidden flex-col gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5"><i data-lucide="repeat-2" class="w-3.5 h-3.5"></i> Lặp mỗi câu</span>
+          <div id="shadowingRepeatToggle" class="inline-flex rounded-md bg-[var(--bg-subtle)] p-0.5 ring-1 ring-slate-200 dark:ring-slate-700">
+            <button type="button" class="shadowing-repeat-btn" data-count="2">2 lần</button>
+            <button type="button" class="shadowing-repeat-btn" data-count="3">3 lần</button>
+            <button type="button" class="shadowing-repeat-btn" data-count="4">4 lần</button>
+          </div>
+        </div>
+        <label class="flex items-center justify-between cursor-pointer select-none">
+          <span class="text-sm font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5"><i data-lucide="mic" class="w-3.5 h-3.5"></i> Ghi âm lượt cuối (nghe lại / tải xuống)</span>
+          <input type="checkbox" id="shadowingRecordCb" class="w-4 h-4 accent-[var(--accent-600)]">
+        </label>
+        <!-- Giải thích rõ: KHÔNG ghi âm đè lên lúc máy đang đọc (mic sẽ lẫn
+             tiếng loa, ghi âm vô dụng) — các lượt trước là máy đọc mẫu để
+             nghe/nói theo, CHỈ lượt CUỐI máy im lặng, đến phần người dùng tự
+             đọc lại 1 mình, lúc đó mới ghi âm — ra file ghi âm SẠCH, chỉ có
+             giọng người dùng, dùng được để tự kiểm tra bằng phần mềm khác. -->
+        <p id="shadowingRecordNote" class="hidden text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+          Các lượt đầu máy đọc mẫu để bạn nghe/nói theo; <b>lượt cuối máy im lặng</b>, đến phần bạn tự đọc lại 1 mình — ghi âm CHỈ lúc đó, để file sạch (không lẫn tiếng máy), dùng nghe lại hoặc kiểm tra bằng phần mềm khác.
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+
 
 <script>
 /* ======================================================================
@@ -1368,12 +1391,16 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   let selectedVoiceName = "";          // tên giọng đọc người dùng chọn ("" = để hệ thống tự chọn mặc định)
   let isFocusMode = false;             // đang ở chế độ toàn màn hình tập trung đọc?
   let shadowingModeActive = false;     // Luyện Shadowing: mỗi câu tự lặp vài lần rồi mới chuyển câu kế, không cần bấm tay
-  let shadowingRepeatCount = 2;        // số lần lặp mỗi câu khi Shadowing bật (2/3/4)
-  let shadowRecordActive = false;      // có ghi âm kèm trong lúc Shadowing không (chỉ để nghe lại/tải xuống, không chấm điểm)
-  const shadowingModeBtn = document.getElementById("shadowingModeBtn");
+  let shadowingRepeatCount = 2;        // số lần lặp mỗi câu khi Shadowing bật (2/3/4) — nếu ghi âm lượt cuối đang bật, (N-1) lượt đầu là máy đọc mẫu, lượt N là người dùng tự đọc (im lặng, có ghi âm)
+  let shadowRecordActive = false;      // có ghi âm LƯỢT CUỐI (người dùng tự đọc, máy im lặng) không — chỉ để nghe lại/tải xuống, không chấm điểm
+  const shadowingSettingsOverlay   = document.getElementById("shadowingSettingsOverlay");
+  const shadowingSettingsCloseBtn  = document.getElementById("shadowingSettingsCloseBtn");
+  const shadowingSettingsBtnDesktop = document.getElementById("shadowingSettingsBtnDesktop");
+  const shadowingSettingsBtnMobile  = document.getElementById("shadowingSettingsBtnMobile");
+  const shadowingModeCb = document.getElementById("shadowingModeCb");
   const shadowingOptionsBar = document.getElementById("shadowingOptionsBar");
   const shadowingRecordCb = document.getElementById("shadowingRecordCb");
-  const shadowingHeadphoneNote = document.getElementById("shadowingHeadphoneNote");
+  const shadowingRecordNote = document.getElementById("shadowingRecordNote");
 
   const ipaCache = new Map();          // cache IPA theo từ để đỡ gọi API lại
   const viCache  = new Map();          // cache nghĩa tiếng Việt theo từ
@@ -1467,11 +1494,16 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   // Bật/tắt chế độ Luyện Shadowing — xem logic tự lặp trong playAllFrom().
   function setShadowingMode(active) {
     shadowingModeActive = active;
-    if (shadowingModeBtn) shadowingModeBtn.classList.toggle("is-on", active);
+    if (shadowingModeCb) shadowingModeCb.checked = active;
     if (shadowingOptionsBar) {
       shadowingOptionsBar.classList.toggle("hidden", !active);
       shadowingOptionsBar.classList.toggle("flex", active);
     }
+    // Dấu chấm xanh nhỏ trên 2 nút mở cài đặt (desktop icon + dòng trong
+    // popover "Thêm" mobile) — báo đang BẬT mà không cần mở modal ra xem.
+    document.querySelectorAll(".shadowing-on-dot").forEach(dot => {
+      dot.classList.toggle("hidden", !active);
+    });
   }
 
   function setShadowingRepeatCount(n) {
@@ -1483,15 +1515,14 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     }
   }
 
-  // Ghi âm kèm lúc Shadowing — chỉ hiện cảnh báo "nên dùng tai nghe" khi
-  // BẬT (lúc đó mic mới có rủi ro ghi lẫn tiếng loa đang phát câu mẫu).
+  // Ghi âm LƯỢT CUỐI lúc Shadowing (máy im lặng, chỉ người dùng tự đọc) —
+  // hiện ghi chú giải thích rõ cơ chế này khi BẬT, để người dùng hiểu vì
+  // sao các lượt trước KHÔNG ghi âm (tránh hiểu lầm "ghi âm mà không thấy
+  // file" nếu lỡ nói ở lượt máy đang đọc).
   function setShadowRecordActive(active) {
     shadowRecordActive = active;
     if (shadowingRecordCb) shadowingRecordCb.checked = active;
-    if (shadowingHeadphoneNote) {
-      shadowingHeadphoneNote.classList.toggle("hidden", !active);
-      shadowingHeadphoneNote.classList.toggle("flex", active);
-    }
+    if (shadowingRecordNote) shadowingRecordNote.classList.toggle("hidden", !active);
   }
 
   // Làm nổi bật nút "Xử lý văn bản" + đổi nhãn để nhắc người dùng bấm lại
@@ -2542,12 +2573,23 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   // ----------------------------------------------------------------------
   // GHI ÂM CHO CHẾ ĐỘ SHADOWING — khác hẳn startRecordingForItem() ở trên
   // (ghi âm THEO YÊU CẦU, có SpeechRecognition để tự chấm %): ghi âm này
-  // là TỰ ĐỘNG (bắt đầu/kết thúc theo đúng lúc TTS đọc câu, người dùng
-  // không bấm tay), và KHÔNG dùng SpeechRecognition — vì mic ghi CÙNG LÚC
-  // với loa đang phát câu mẫu (nói theo/shadow), nhận diện giọng nói sẽ
-  // lẫn tiếng TTS, cho ra % hoàn toàn không đáng tin. Mục đích ở đây chỉ
-  // là LƯU lại để người dùng tự nghe lại hoặc tải xuống kiểm tra bằng
-  // phần mềm khác — không claim chấm điểm tự động.
+  // là TỰ ĐỘNG, và CHỈ CHẠY Ở LƯỢT CUỐI lúc máy hoàn toàn im lặng (xem
+  // playAllFrom) — không bao giờ ghi âm đè lên lúc TTS đang đọc, nên file
+  // ra luôn SẠCH 100% giọng người dùng, không cần/không dùng SpeechRecognition
+  // ở đây (không chấm %, chỉ để nghe lại/tải xuống tự kiểm tra).
+
+  // Hiệu ứng "đến lượt bạn" khi máy chuyển sang im lặng để người dùng tự
+  // đọc lại — nhấp nháy icon mic của câu đó (tái dùng đúng style đỏ của
+  // nút ghi âm thủ công, nhất quán) + hiện dòng trạng thái ngắn ở trên.
+  function showShadowingYourTurn(item, show, waitMs) {
+    if (item.recordBtnEl) item.recordBtnEl.classList.toggle("sentence-record-btn-active", show);
+    if (show) {
+      statusEl.textContent = `🎤 Đến lượt bạn — máy im lặng, tự đọc lại câu này (~${Math.round(waitMs / 1000)}s)...`;
+    } else if (statusEl.textContent.indexOf("Đến lượt bạn") !== -1) {
+      statusEl.textContent = "";
+    }
+  }
+
   function startShadowRecording(item) {
     return new Promise((resolve) => {
       if (!supportsRecording) { resolve(false); return; }
@@ -2592,7 +2634,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
 
     const note = document.createElement("div");
     note.className = "sentence-record-feedback";
-    note.innerHTML = `<i data-lucide="mic" class="w-3.5 h-3.5 inline"></i> Đã ghi âm lúc luyện Shadowing — nghe lại hoặc tải xuống để tự kiểm tra (bằng tai hoặc phần mềm khác), không tự chấm % ở đây vì mic ghi cùng lúc với tiếng câu mẫu.`;
+    note.innerHTML = `<i data-lucide="mic" class="w-3.5 h-3.5 inline"></i> Đã ghi âm lượt bạn tự đọc lại (máy im lặng lúc ghi, không lẫn tiếng TTS) — nghe lại hoặc tải xuống để tự kiểm tra (bằng tai hoặc phần mềm khác).`;
     panel.appendChild(note);
 
     const actions = document.createElement("div");
@@ -3556,47 +3598,67 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
         const item = currentItems[i];
         if (item.sentenceBlockEl) item.sentenceBlockEl.scrollIntoView({ behavior: "smooth", block: "center" });
 
-        // Chế độ Shadowing: nếu BẬT và câu này KHÔNG đang được người dùng tự
-        // bật "Lặp lại" riêng (lặp vô hạn ưu tiên hơn), tự lặp lại câu này
-        // đúng N lần (shadowingRepeatCount) rồi mới chuyển câu — cho người
-        // dùng kịp "nói theo" (shadow) nhiều lượt trước khi sang câu khác.
-        // Nếu đồng thời bật "Ghi âm kèm", ghi âm XUYÊN SUỐT cả N lượt đọc
-        // của câu này (không chấm điểm — chỉ để nghe lại/tải xuống).
-        const wantShadowAutoRepeat = shadowingModeActive && !item.repeatActive;
-        let shadowRecordingStarted = false;
-        if (wantShadowAutoRepeat && shadowRecordActive) {
-          shadowRecordingStarted = await startShadowRecording(item);
-        }
-        let shadowPass = 0;
-
-        // Đọc câu này; nếu cờ lặp RIÊNG đang bật, đọc lại chính câu này liên tục
-        // (có khoảng nghỉ ngắn giữa các lần lặp — vừa nghe tự nhiên hơn, vừa
-        // là "van an toàn" chống vòng lặp quay vô tội vạ nếu phát âm lỗi liên tục).
-        while (true) {
+        // 3 nhánh rẽ RIÊNG BIỆT cho mỗi câu (không trộn lẫn logic, dễ kiểm
+        // soát từng trường hợp):
+        //  (a) Người dùng tự bật "Lặp lại" RIÊNG cho câu này -> lặp vô hạn
+        //      bằng TTS như cũ, Shadowing không can thiệp.
+        //  (b) Chế độ Shadowing đang BẬT (và câu này không bị (a)) -> xem
+        //      khối "SHADOWING" ngay dưới.
+        //  (c) Bình thường -> đọc 1 lượt duy nhất như cũ.
+        if (item.repeatActive) {
+          // (a) Lặp lại RIÊNG — không đổi, y hệt logic cũ.
+          while (true) {
+            await speakItem(item);
+            if (playAllCancelled || myGen !== playGeneration) break;
+            if (!item.repeatActive) break;
+            if (item.sentenceBlockEl) item.sentenceBlockEl.classList.add("active-playing");
+            currentReadingBlockEl = item.sentenceBlockEl;
+            ensureReaderFollowLoop();
+            await cancellableSleep(Math.max(300, sentencePauseMs));
+            if (playAllCancelled || myGen !== playGeneration || !item.repeatActive) break;
+          }
+        } else if (shadowingModeActive) {
+          // (b) SHADOWING — QUAN TRỌNG: KHÔNG ghi âm lúc máy đang đọc (mic
+          // sẽ ghi lẫn tiếng loa, file ghi âm vô dụng để tự kiểm tra). Thiết
+          // kế: (N-1) lượt ĐẦU máy đọc mẫu (TTS) để người dùng nghe + nói
+          // theo bình thường; LƯỢT CUỐI máy HOÀN TOÀN IM LẶNG — đến phần
+          // người dùng tự đọc lại 1 mình — CHỈ lượt im lặng này mới ghi âm
+          // (nếu bật "Ghi âm lượt cuối"), cho ra file sạch 100% giọng người
+          // dùng. Nếu không bật ghi âm, toàn bộ N lượt đều là TTS như trước.
+          const teachPasses = shadowRecordActive ? Math.max(1, shadowingRepeatCount - 1) : shadowingRepeatCount;
+          let lastTtsDurationMs = 1500; // ước lượng ban đầu, cập nhật lại bằng thời gian THẬT của lượt đọc mẫu gần nhất
+          for (let p = 0; p < teachPasses; p++) {
+            if (playAllCancelled || myGen !== playGeneration) break;
+            const t0 = Date.now();
+            await speakItem(item);
+            lastTtsDurationMs = Date.now() - t0;
+            if (playAllCancelled || myGen !== playGeneration) break;
+            const morePassesComing = (p < teachPasses - 1) || shadowRecordActive;
+            if (morePassesComing) {
+              // Giữ active liên tục qua khoảng nghỉ (xem giải thích ở nhánh (a))
+              if (item.sentenceBlockEl) item.sentenceBlockEl.classList.add("active-playing");
+              currentReadingBlockEl = item.sentenceBlockEl;
+              ensureReaderFollowLoop();
+              await cancellableSleep(Math.max(300, sentencePauseMs));
+              if (playAllCancelled || myGen !== playGeneration) break;
+            }
+          }
+          if (!playAllCancelled && myGen === playGeneration && shadowRecordActive) {
+            // LƯỢT CUỐI — máy im lặng, đến phần người dùng. Thời gian chờ
+            // = thời gian lượt đọc mẫu gần nhất (+40% đệm cho người nói
+            // chậm hơn TTS), giới hạn 1.2s-9s để không quá ngắn/quá dài.
+            const waitMs = Math.min(9000, Math.max(1200, Math.round(lastTtsDurationMs * 1.4)));
+            showShadowingYourTurn(item, true, waitMs);
+            const started = await startShadowRecording(item);
+            await cancellableSleep(waitMs);
+            showShadowingYourTurn(item, false);
+            if (started) await stopShadowRecording(item);
+          }
+        } else {
+          // (c) Bình thường — đọc 1 lượt duy nhất.
           await speakItem(item);
-          shadowPass++;
-          if (playAllCancelled || myGen !== playGeneration) break;
-          const continueManualRepeat = item.repeatActive;
-          const continueShadowRepeat = wantShadowAutoRepeat && !item.repeatActive && shadowPass < shadowingRepeatCount;
-          if (!continueManualRepeat && !continueShadowRepeat) break;
-          // speakItem() vừa BỎ class "active-playing" + hiệu ứng spotlight khi
-          // câu đọc xong (xem cleanup() trong speakItem) — nhưng vì sắp LẶP LẠI
-          // CHÍNH câu này (không chuyển câu), cần giữ nguyên trạng thái "đang
-          // active" suốt cả khoảng nghỉ giữa 2 lần lặp, tránh nhấp nháy
-          // sáng-tối (tắt rồi sáng lại) mà người dùng mô tả là "chưa đẹp".
-          // Chỉ thật sự tắt active khi dừng lặp hẳn (break ở điều kiện dưới).
-          if (item.sentenceBlockEl) item.sentenceBlockEl.classList.add("active-playing");
-          currentReadingBlockEl = item.sentenceBlockEl;
-          ensureReaderFollowLoop();
-          await cancellableSleep(Math.max(300, sentencePauseMs)); // tối thiểu 300ms dù người dùng đặt pause=0, tránh lặp quá dồn dập
-          if (playAllCancelled || myGen !== playGeneration) break;
-          if (item.repeatActive) continue; // vẫn còn lặp riêng vô hạn
-          if (wantShadowAutoRepeat && !item.repeatActive && shadowPass < shadowingRepeatCount) continue; // còn lượt shadowing
-          break;
         }
-        if (shadowRecordingStarted) await stopShadowRecording(item);
         if (playAllCancelled || myGen !== playGeneration) break;
-
 
         if (i < currentItems.length - 1) {
           const next = currentItems[i + 1];
@@ -3949,8 +4011,23 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     });
   });
 
-  if (shadowingModeBtn) {
-    shadowingModeBtn.addEventListener("click", () => { setShadowingMode(!shadowingModeActive); saveState(); });
+  if (shadowingSettingsBtnDesktop) {
+    shadowingSettingsBtnDesktop.addEventListener("click", () => shadowingSettingsOverlay.classList.remove("hidden"));
+  }
+  if (shadowingSettingsBtnMobile) {
+    shadowingSettingsBtnMobile.addEventListener("click", () => {
+      moreActionsMenu.classList.add("hidden");
+      shadowingSettingsOverlay.classList.remove("hidden");
+    });
+  }
+  if (shadowingSettingsCloseBtn) {
+    shadowingSettingsCloseBtn.addEventListener("click", () => shadowingSettingsOverlay.classList.add("hidden"));
+  }
+  if (shadowingSettingsOverlay) {
+    shadowingSettingsOverlay.addEventListener("click", (e) => { if (e.target === shadowingSettingsOverlay) shadowingSettingsOverlay.classList.add("hidden"); });
+  }
+  if (shadowingModeCb) {
+    shadowingModeCb.addEventListener("change", () => { setShadowingMode(shadowingModeCb.checked); saveState(); });
   }
   if (shadowingRepeatToggleEl) {
     shadowingRepeatToggleEl.querySelectorAll(".shadowing-repeat-btn").forEach(btn => {
@@ -4007,7 +4084,11 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     const labelMobile = document.getElementById("focusModeLabelMobile");
     const labelDesktop = document.getElementById("focusModeLabelDesktop");
     wrap.innerHTML = `<i data-lucide="${isFocusMode ? "x" : "focus"}" class="w-4 h-4"></i>`;
-    labelMobile.textContent = isFocusMode ? "Thoát" : "Tập trung";
+    // Mobile: nhãn NGẮN (giống "Đọc"/"Dừng" đã rút gọn) để vừa trong 1/5
+    // chiều rộng thanh đáy, tránh bị ellipsis cắt cụt thành "Tập ..." (lỗi
+    // thực tế gặp phải khi còn dùng y hệt chữ desktop "Tập trung"/"Thoát
+    // tập trung" cho cả mobile).
+    labelMobile.textContent = isFocusMode ? "Thoát" : "Tập";
     labelDesktop.textContent = isFocusMode ? "Thoát tập trung" : "Tập trung";
     focusModeBtn.setAttribute("data-tip", isFocusMode ? "Thoát tập trung" : "Tập trung");
     focusModeBtn.setAttribute("aria-label", isFocusMode ? "Thoát chế độ tập trung đọc" : "Mở chế độ tập trung đọc toàn màn hình");
