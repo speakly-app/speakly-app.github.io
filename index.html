@@ -3423,6 +3423,15 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
           await speakItem(item);
           if (playAllCancelled || myGen !== playGeneration) break;
           if (!item.repeatActive) break;
+          // speakItem() vừa BỎ class "active-playing" + hiệu ứng spotlight khi
+          // câu đọc xong (xem cleanup() trong speakItem) — nhưng vì sắp LẶP LẠI
+          // CHÍNH câu này (không chuyển câu), cần giữ nguyên trạng thái "đang
+          // active" suốt cả khoảng nghỉ giữa 2 lần lặp, tránh nhấp nháy
+          // sáng-tối (tắt rồi sáng lại) mà người dùng mô tả là "chưa đẹp".
+          // Chỉ thật sự tắt active khi dừng lặp hẳn (break ở điều kiện dưới).
+          if (item.sentenceBlockEl) item.sentenceBlockEl.classList.add("active-playing");
+          currentReadingBlockEl = item.sentenceBlockEl;
+          ensureReaderFollowLoop();
           await cancellableSleep(Math.max(300, sentencePauseMs)); // tối thiểu 300ms dù người dùng đặt pause=0, tránh lặp quá dồn dập
           if (playAllCancelled || myGen !== playGeneration || !item.repeatActive) break;
         }
