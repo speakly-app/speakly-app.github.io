@@ -1278,7 +1278,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
       </button>
     </div>
     <div class="px-5 py-4 space-y-4">
-      <p class="text-xs text-slate-500 dark:text-slate-400">Mỗi câu tự đọc lặp vài lần rồi tự chuyển sang câu kế — không cần bấm tay từng câu, bạn chỉ cần nói theo lúc nghe. Chỉnh xong thì bấm nút "Bắt đầu Shadowing" ở dưới để chạy ngay.</p>
+      <p class="text-xs text-slate-500 dark:text-slate-400">Mỗi câu tự đọc lặp vài lần, sau đó đến <b>lượt bạn</b> tự đọc lại 1 mình (máy im lặng, có highlight từ + tự đợi đủ thời gian bạn đọc) rồi mới chuyển câu kế — không cần bấm tay từng câu. Chỉnh xong thì bấm nút "Bắt đầu Shadowing" ở dưới để chạy ngay.</p>
 
       <div class="flex items-center justify-between">
         <span class="text-sm font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5"><i data-lucide="repeat-2" class="w-3.5 h-3.5"></i> Lặp mỗi câu</span>
@@ -1289,16 +1289,17 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
         </div>
       </div>
       <label class="flex items-center justify-between cursor-pointer select-none">
-        <span class="text-sm font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5"><i data-lucide="mic" class="w-3.5 h-3.5"></i> Ghi âm lượt cuối (nghe lại / tải xuống)</span>
+        <span class="text-sm font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5"><i data-lucide="mic" class="w-3.5 h-3.5"></i> Ghi âm lượt của bạn (nghe lại / tải xuống)</span>
         <input type="checkbox" id="shadowingRecordCb" class="w-4 h-4 accent-[var(--accent-600)]">
       </label>
       <!-- Giải thích rõ: KHÔNG ghi âm đè lên lúc máy đang đọc (mic sẽ lẫn
            tiếng loa, ghi âm vô dụng) — các lượt trước là máy đọc mẫu để
-           nghe/nói theo, CHỈ lượt CUỐI máy im lặng, đến phần người dùng tự
-           đọc lại 1 mình, lúc đó mới ghi âm — ra file ghi âm SẠCH, chỉ có
-           giọng người dùng, dùng được để tự kiểm tra bằng phần mềm khác. -->
+           nghe/nói theo, lượt CUỐI (lượt của bạn) máy luôn im lặng dù có
+           ghi âm hay không; bật tuỳ chọn này thì lượt đó cũng được LƯU lại
+           thành file, tắt thì vẫn có lượt tự đọc như thường, chỉ là không
+           lưu file. -->
       <p id="shadowingRecordNote" class="hidden text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-        Các lượt đầu máy đọc mẫu để bạn nghe/nói theo; <b>lượt cuối máy im lặng</b>, đến phần bạn tự đọc lại 1 mình — ghi âm CHỈ lúc đó, để file sạch (không lẫn tiếng máy), dùng nghe lại hoặc kiểm tra bằng phần mềm khác.
+        Lượt của bạn luôn máy im lặng (có highlight từ đang nói, tự đợi đủ thời gian) — bật tuỳ chọn này để LƯU LẠI lượt đó thành file sạch (không lẫn tiếng máy), nghe lại hoặc kiểm tra bằng phần mềm khác.
       </p>
     </div>
     <!-- NÚT BẮT ĐẦU — rõ ràng, bấm là CHẠY NGAY (không cần bước "bật" riêng
@@ -2589,6 +2590,90 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     }
   }
 
+  // Đang có 1 recognition phục vụ "đến lượt bạn" (nếu có) — lưu lại để
+  // stopAll() có thể dừng NGAY khi người dùng bấm Dừng ngay, không phải
+  // đợi recognition tự kết thúc (có thể mất vài giây).
+  let activeUserTurnRecognition = null;
+
+  // Highlight TỪ ĐANG NÓI trong lúc "đến lượt bạn" dựa trên transcript tạm
+  // (interim results) của SpeechRecognition — so khớp đơn giản theo THỨ TỰ
+  // (không cần chính xác tuyệt đối, chỉ cần CHỈ ĐÚNG HƯỚNG đang đọc tới đâu
+  // để người dùng thấy rõ app đang "theo dõi" mình đọc, giống hệt cách
+  // highlight lúc máy đọc TTS — tái dùng đúng class "speaking").
+  function highlightUserTurnProgress(item, saidText) {
+    const targetWords = normalizeWordsForScoring(item.sentence);
+    const saidWords = normalizeWordsForScoring(saidText);
+    let ti = 0;
+    for (let si = 0; si < saidWords.length; si++) {
+      for (let look = 0; look <= 2 && ti + look < targetWords.length; look++) {
+        if (targetWords[ti + look] === saidWords[si]) { ti = ti + look + 1; break; }
+      }
+    }
+    item.wordSpans.forEach(cell => cell.classList.remove("speaking"));
+    const current = item.wordSpans[Math.min(ti, item.wordSpans.length - 1)];
+    if (current) {
+      current.classList.add("speaking");
+      current.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+    }
+  }
+
+  // Chờ người dùng đọc lại xong ở "lượt của bạn" — dùng chính SpeechRecognition
+  // (không phải để chấm điểm, mà để BIẾT khi nào người dùng đọc XONG, qua
+  // sự kiện "onend" tự nhiên khi trình duyệt phát hiện im lặng sau khi nói)
+  // -> THỜI GIAN THÍCH ỨNG đúng với tốc độ đọc thật của người dùng, không
+  // còn đoán cứng 1 con số có thể quá ngắn/quá dài. Có giới hạn tối đa để
+  // không treo mãi nếu trình duyệt không tự kết thúc đúng lúc (hoặc không
+  // hỗ trợ nhận diện — lúc đó dùng lại cách ước lượng cũ làm phương án lùi).
+  function waitForUserTurnSpeech(item, estimatedTtsMs) {
+    const minMs = Math.max(1200, Math.round(estimatedTtsMs * 1.1));
+    const maxMs = Math.min(15000, Math.max(minMs + 1000, Math.round(estimatedTtsMs * 2.4)));
+    if (!SpeechRecognitionCtor) {
+      return cancellableSleep(minMs); // không hỗ trợ nhận diện -> chờ cố định theo ước lượng, không highlight được theo thời gian thực
+    }
+    return new Promise((resolve) => {
+      let done = false;
+      let recognition;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        activeUserTurnRecognition = null;
+        if (recognition) { try { recognition.stop(); } catch (e) {} }
+        resolve();
+      };
+      try {
+        recognition = new SpeechRecognitionCtor();
+      } catch (e) { cancellableSleep(minMs).then(resolve); return; }
+      activeUserTurnRecognition = recognition;
+      recognition.lang = "en-US";
+      recognition.interimResults = true;
+      recognition.continuous = false;
+      recognition.maxAlternatives = 1;
+      recognition.onresult = (e) => {
+        let text = "";
+        for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript + " ";
+        highlightUserTurnProgress(item, text.trim());
+      };
+      recognition.onerror = finish;
+      recognition.onend = finish;
+      try { recognition.start(); } catch (e) { finish(); return; }
+      setTimeout(finish, maxMs);
+    });
+  }
+
+  // Gom toàn bộ "lượt của bạn" thành 1 bước duy nhất — LUÔN chạy (không
+  // còn phụ thuộc "Ghi âm lượt cuối" có bật hay không), vì giá trị cốt lõi
+  // của Shadowing (tự đọc lại, có highlight từ + thời gian thích ứng) nên
+  // có sẵn luôn; ghi âm chỉ là 1 LỰA CHỌN THÊM trong lúc lượt này diễn ra.
+  async function runShadowingYourTurn(item, estimatedTtsMs) {
+    const estimateLabelMs = Math.max(1200, Math.round(estimatedTtsMs * 1.4));
+    showShadowingYourTurn(item, true, estimateLabelMs);
+    const recordingStarted = shadowRecordActive ? await startShadowRecording(item) : false;
+    await waitForUserTurnSpeech(item, estimatedTtsMs);
+    showShadowingYourTurn(item, false);
+    item.wordSpans.forEach(cell => cell.classList.remove("speaking"));
+    if (recordingStarted) await stopShadowRecording(item);
+  }
+
   function startShadowRecording(item) {
     return new Promise((resolve) => {
       if (!supportsRecording) { resolve(false); return; }
@@ -3617,14 +3702,13 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
             if (playAllCancelled || myGen !== playGeneration || !item.repeatActive) break;
           }
         } else if (shadowingModeActive) {
-          // (b) SHADOWING — QUAN TRỌNG: KHÔNG ghi âm lúc máy đang đọc (mic
-          // sẽ ghi lẫn tiếng loa, file ghi âm vô dụng để tự kiểm tra). Thiết
-          // kế: (N-1) lượt ĐẦU máy đọc mẫu (TTS) để người dùng nghe + nói
-          // theo bình thường; LƯỢT CUỐI máy HOÀN TOÀN IM LẶNG — đến phần
-          // người dùng tự đọc lại 1 mình — CHỈ lượt im lặng này mới ghi âm
-          // (nếu bật "Ghi âm lượt cuối"), cho ra file sạch 100% giọng người
-          // dùng. Nếu không bật ghi âm, toàn bộ N lượt đều là TTS như trước.
-          const teachPasses = shadowRecordActive ? Math.max(1, shadowingRepeatCount - 1) : shadowingRepeatCount;
+          // (b) SHADOWING — LUÔN có ít nhất 1 "lượt của bạn" ở cuối (máy im
+          // lặng, người dùng tự đọc lại, có highlight từ + chờ thời gian
+          // thích ứng theo tốc độ đọc thật — xem runShadowingYourTurn()),
+          // bất kể "Ghi âm lượt cuối" có bật hay không — ghi âm chỉ là 1
+          // lựa chọn THÊM trong lúc lượt đó diễn ra, không quyết định lượt
+          // đó có tồn tại hay không (trước đây nhầm gộp 2 việc này).
+          const teachPasses = Math.max(1, shadowingRepeatCount - 1);
           let lastTtsDurationMs = 1500; // ước lượng ban đầu, cập nhật lại bằng thời gian THẬT của lượt đọc mẫu gần nhất
           for (let p = 0; p < teachPasses; p++) {
             if (playAllCancelled || myGen !== playGeneration) break;
@@ -3632,26 +3716,16 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
             await speakItem(item);
             lastTtsDurationMs = Date.now() - t0;
             if (playAllCancelled || myGen !== playGeneration) break;
-            const morePassesComing = (p < teachPasses - 1) || shadowRecordActive;
-            if (morePassesComing) {
-              // Giữ active liên tục qua khoảng nghỉ (xem giải thích ở nhánh (a))
-              if (item.sentenceBlockEl) item.sentenceBlockEl.classList.add("active-playing");
-              currentReadingBlockEl = item.sentenceBlockEl;
-              ensureReaderFollowLoop();
-              await cancellableSleep(Math.max(300, sentencePauseMs));
-              if (playAllCancelled || myGen !== playGeneration) break;
-            }
+            // Giữ active liên tục qua khoảng nghỉ (xem giải thích ở nhánh (a)) —
+            // luôn có "lượt của bạn" theo sau nên luôn cần giữ active ở đây.
+            if (item.sentenceBlockEl) item.sentenceBlockEl.classList.add("active-playing");
+            currentReadingBlockEl = item.sentenceBlockEl;
+            ensureReaderFollowLoop();
+            await cancellableSleep(Math.max(300, sentencePauseMs));
+            if (playAllCancelled || myGen !== playGeneration) break;
           }
-          if (!playAllCancelled && myGen === playGeneration && shadowRecordActive) {
-            // LƯỢT CUỐI — máy im lặng, đến phần người dùng. Thời gian chờ
-            // = thời gian lượt đọc mẫu gần nhất (+40% đệm cho người nói
-            // chậm hơn TTS), giới hạn 1.2s-9s để không quá ngắn/quá dài.
-            const waitMs = Math.min(9000, Math.max(1200, Math.round(lastTtsDurationMs * 1.4)));
-            showShadowingYourTurn(item, true, waitMs);
-            const started = await startShadowRecording(item);
-            await cancellableSleep(waitMs);
-            showShadowingYourTurn(item, false);
-            if (started) await stopShadowRecording(item);
+          if (!playAllCancelled && myGen === playGeneration) {
+            await runShadowingYourTurn(item, lastTtsDurationMs);
           }
         } else {
           // (c) Bình thường — đọc 1 lượt duy nhất.
@@ -3700,6 +3774,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     document.body.classList.remove("is-reading"); // dừng ngay -> hết hiệu ứng spotlight, trả lại sáng bình thường
     cancelPendingSleep();
     window.speechSynthesis.cancel();
+    if (activeUserTurnRecognition) { try { activeUserTurnRecognition.stop(); } catch (e) {} activeUserTurnRecognition = null; } // Dừng ngay cả khi đang ở "lượt của bạn" (không đợi recognition tự kết thúc, có thể mất vài giây)
     playAllBtn.disabled = false;
     setRepeatAllState(false);
     setShadowingMode(false); // dừng -> tự thoát luôn khỏi chế độ Shadowing, không âm thầm giữ lại gây hiểu lầm lần đọc sau
