@@ -2154,6 +2154,18 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   // hướng "đuổi theo" đổi mượt theo, không giật.
   // ------------------------------------------------------------------
   const READER_FOLLOW_EASE = 0.16; // mỗi khung hình đi 16% quãng đường còn lại — vừa mượt vừa không bị trễ cảm giác
+  // Ngưỡng để "nhảy gần hết quãng đường" ngay khi lệch NHIỀU (câu mới xuất
+  // hiện xa hẳn khung nhìn) thay vì chỉ nhích 16%/khung hình — vì trên máy
+  // thật (đặc biệt điện thoại tầm trung/yếu), mỗi khung hình phải đọc lại
+  // getBoundingClientRect (ép tính toán layout) nên rAF có thể chạy chậm
+  // hơn 60fps rất nhiều -> nếu chỉ nhích 16%/khung thì với câu NGẮN, câu có
+  // thể đọc xong TRƯỚC KHI kịp cuộn tới giữa màn hình (y hệt lỗi người
+  // dùng báo: "chưa auto scroll lên center"). Khi lệch > ngưỡng này, nhảy
+  // thẳng 85% quãng đường còn lại ngay (gần như tức thì, vẫn còn chút mượt
+  // ở 15% cuối); khi lệch NHỎ (đã gần tới, hoặc đang hiệu chỉnh do zoom
+  // scale) thì vẫn dùng easing êm như cũ.
+  const READER_FOLLOW_SNAP_THRESHOLD = 24; // px
+  const READER_FOLLOW_SNAP_EASE = 0.85;
   let readerFollowRafId = null;
   let currentReadingBlockEl = null;
 
@@ -2167,7 +2179,8 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     const clamped = Math.max(0, Math.min(targetScrollTop, maxScroll));
     const diff = clamped - container.scrollTop;
     if (Math.abs(diff) < 0.5) return; // đã sát đích, khỏi chỉnh nữa (tránh rung vô hạn do số lẻ)
-    container.scrollTop += diff * READER_FOLLOW_EASE;
+    const ease = Math.abs(diff) > READER_FOLLOW_SNAP_THRESHOLD ? READER_FOLLOW_SNAP_EASE : READER_FOLLOW_EASE;
+    container.scrollTop += diff * ease;
   }
 
   function readerFollowTickWindow(blockEl) {
@@ -2194,7 +2207,16 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     const clamped = Math.max(0, Math.min(targetScrollY, maxScroll));
     const diff = clamped - window.scrollY;
     if (Math.abs(diff) < 0.5) return;
-    window.scrollTo(0, window.scrollY + diff * READER_FOLLOW_EASE);
+    const ease = Math.abs(diff) > READER_FOLLOW_SNAP_THRESHOLD ? READER_FOLLOW_SNAP_EASE : READER_FOLLOW_EASE;
+    // QUAN TRỌNG: thẻ <html> có class Tailwind "scroll-smooth" (scroll-behavior:
+    // smooth toàn trang, dùng cho các chỗ scrollIntoView khác). window.scrollTo()
+    // mặc định sẽ TUÂN THEO css đó -> MỖI khung hình của vòng lặp này lại tự kích
+    // hoạt 1 animation "smooth" mới của trình duyệt, bị khung hình TIẾP THEO (16ms
+    // sau) ngắt ngang/đổi hướng ngay lập tức -> y hệt lỗi "khựng/gần như không
+    // nhúc nhích" đã gặp và fix trước đây cho scrollIntoView, chỉ khác là lần này
+    // xảy ra ở cấp WINDOW. Bắt buộc behavior:"instant" để BỎ QUA hẳn css đó, để
+    // easing thủ công ở đây là animation DUY NHẤT đang chạy.
+    window.scrollTo({ top: window.scrollY + diff * ease, left: 0, behavior: "instant" });
   }
 
   function readerFollowTick() {
