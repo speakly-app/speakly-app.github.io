@@ -1278,34 +1278,37 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
       </button>
     </div>
     <div class="px-5 py-4 space-y-4">
-      <p class="text-xs text-slate-500 dark:text-slate-400">Mỗi câu tự đọc lặp vài lần rồi tự chuyển sang câu kế — không cần bấm tay từng câu, bạn chỉ cần nói theo lúc nghe.</p>
-      <label class="flex items-center justify-between cursor-pointer select-none">
-        <span class="text-sm font-semibold text-slate-700 dark:text-slate-200">Bật Shadowing</span>
-        <input type="checkbox" id="shadowingModeCb" class="w-5 h-5 accent-[var(--accent-600)]">
-      </label>
+      <p class="text-xs text-slate-500 dark:text-slate-400">Mỗi câu tự đọc lặp vài lần rồi tự chuyển sang câu kế — không cần bấm tay từng câu, bạn chỉ cần nói theo lúc nghe. Chỉnh xong thì bấm nút "Bắt đầu Shadowing" ở dưới để chạy ngay.</p>
 
-      <div id="shadowingOptionsBar" class="hidden flex-col gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-        <div class="flex items-center justify-between">
-          <span class="text-sm font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5"><i data-lucide="repeat-2" class="w-3.5 h-3.5"></i> Lặp mỗi câu</span>
-          <div id="shadowingRepeatToggle" class="inline-flex rounded-md bg-[var(--bg-subtle)] p-0.5 ring-1 ring-slate-200 dark:ring-slate-700">
-            <button type="button" class="shadowing-repeat-btn" data-count="2">2 lần</button>
-            <button type="button" class="shadowing-repeat-btn" data-count="3">3 lần</button>
-            <button type="button" class="shadowing-repeat-btn" data-count="4">4 lần</button>
-          </div>
+      <div class="flex items-center justify-between">
+        <span class="text-sm font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5"><i data-lucide="repeat-2" class="w-3.5 h-3.5"></i> Lặp mỗi câu</span>
+        <div id="shadowingRepeatToggle" class="inline-flex rounded-md bg-[var(--bg-subtle)] p-0.5 ring-1 ring-slate-200 dark:ring-slate-700">
+          <button type="button" class="shadowing-repeat-btn" data-count="2">2 lần</button>
+          <button type="button" class="shadowing-repeat-btn" data-count="3">3 lần</button>
+          <button type="button" class="shadowing-repeat-btn" data-count="4">4 lần</button>
         </div>
-        <label class="flex items-center justify-between cursor-pointer select-none">
-          <span class="text-sm font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5"><i data-lucide="mic" class="w-3.5 h-3.5"></i> Ghi âm lượt cuối (nghe lại / tải xuống)</span>
-          <input type="checkbox" id="shadowingRecordCb" class="w-4 h-4 accent-[var(--accent-600)]">
-        </label>
-        <!-- Giải thích rõ: KHÔNG ghi âm đè lên lúc máy đang đọc (mic sẽ lẫn
-             tiếng loa, ghi âm vô dụng) — các lượt trước là máy đọc mẫu để
-             nghe/nói theo, CHỈ lượt CUỐI máy im lặng, đến phần người dùng tự
-             đọc lại 1 mình, lúc đó mới ghi âm — ra file ghi âm SẠCH, chỉ có
-             giọng người dùng, dùng được để tự kiểm tra bằng phần mềm khác. -->
-        <p id="shadowingRecordNote" class="hidden text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-          Các lượt đầu máy đọc mẫu để bạn nghe/nói theo; <b>lượt cuối máy im lặng</b>, đến phần bạn tự đọc lại 1 mình — ghi âm CHỈ lúc đó, để file sạch (không lẫn tiếng máy), dùng nghe lại hoặc kiểm tra bằng phần mềm khác.
-        </p>
       </div>
+      <label class="flex items-center justify-between cursor-pointer select-none">
+        <span class="text-sm font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5"><i data-lucide="mic" class="w-3.5 h-3.5"></i> Ghi âm lượt cuối (nghe lại / tải xuống)</span>
+        <input type="checkbox" id="shadowingRecordCb" class="w-4 h-4 accent-[var(--accent-600)]">
+      </label>
+      <!-- Giải thích rõ: KHÔNG ghi âm đè lên lúc máy đang đọc (mic sẽ lẫn
+           tiếng loa, ghi âm vô dụng) — các lượt trước là máy đọc mẫu để
+           nghe/nói theo, CHỈ lượt CUỐI máy im lặng, đến phần người dùng tự
+           đọc lại 1 mình, lúc đó mới ghi âm — ra file ghi âm SẠCH, chỉ có
+           giọng người dùng, dùng được để tự kiểm tra bằng phần mềm khác. -->
+      <p id="shadowingRecordNote" class="hidden text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+        Các lượt đầu máy đọc mẫu để bạn nghe/nói theo; <b>lượt cuối máy im lặng</b>, đến phần bạn tự đọc lại 1 mình — ghi âm CHỈ lúc đó, để file sạch (không lẫn tiếng máy), dùng nghe lại hoặc kiểm tra bằng phần mềm khác.
+      </p>
+    </div>
+    <!-- NÚT BẮT ĐẦU — rõ ràng, bấm là CHẠY NGAY (không cần bước "bật" riêng
+         rồi mới đi tìm nút Đọc như trước, lỗi người dùng phản hồi "khó
+         hiểu, không biết sao cho nó start"). Bấm "Dừng ngay" ở thanh công
+         cụ chính để dừng + tự thoát khỏi chế độ Shadowing luôn. -->
+    <div class="px-5 py-4 border-t border-slate-100 dark:border-slate-800">
+      <button id="shadowingStartBtn" class="w-full inline-flex items-center justify-center gap-2 bg-[var(--accent-600)] hover:bg-[var(--accent-700)] text-white font-semibold text-sm px-4 py-3 rounded-xl transition active:scale-95">
+        <i data-lucide="play" class="w-4 h-4"></i> Bắt đầu Shadowing
+      </button>
     </div>
   </div>
 </div>
@@ -1397,8 +1400,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   const shadowingSettingsCloseBtn  = document.getElementById("shadowingSettingsCloseBtn");
   const shadowingSettingsBtnDesktop = document.getElementById("shadowingSettingsBtnDesktop");
   const shadowingSettingsBtnMobile  = document.getElementById("shadowingSettingsBtnMobile");
-  const shadowingModeCb = document.getElementById("shadowingModeCb");
-  const shadowingOptionsBar = document.getElementById("shadowingOptionsBar");
+  const shadowingStartBtn = document.getElementById("shadowingStartBtn");
   const shadowingRecordCb = document.getElementById("shadowingRecordCb");
   const shadowingRecordNote = document.getElementById("shadowingRecordNote");
 
@@ -1461,7 +1463,6 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
         showVi: showVi,
         voiceName: selectedVoiceName,
         accentColor: document.documentElement.getAttribute("data-accent") || "indigo",
-        shadowingMode: shadowingModeActive,
         shadowingRepeatCount: shadowingRepeatCount,
         shadowRecordActive: shadowRecordActive
       }));
@@ -1491,16 +1492,15 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     });
   }
 
-  // Bật/tắt chế độ Luyện Shadowing — xem logic tự lặp trong playAllFrom().
+  // Bật/tắt chế độ Luyện Shadowing — chỉ gọi bởi nút "Bắt đầu Shadowing"
+  // (lúc bắt đầu chạy) và lúc dừng/đọc xong (tự tắt lại, xem stopAll() và
+  // playAllFrom()) — KHÔNG còn 1 checkbox riêng để "bật trước rồi tự đi
+  // tìm nút Đọc" nữa, vì đó chính là điều gây khó hiểu người dùng phản hồi.
   function setShadowingMode(active) {
     shadowingModeActive = active;
-    if (shadowingModeCb) shadowingModeCb.checked = active;
-    if (shadowingOptionsBar) {
-      shadowingOptionsBar.classList.toggle("hidden", !active);
-      shadowingOptionsBar.classList.toggle("flex", active);
-    }
     // Dấu chấm xanh nhỏ trên 2 nút mở cài đặt (desktop icon + dòng trong
-    // popover "Thêm" mobile) — báo đang BẬT mà không cần mở modal ra xem.
+    // popover "Thêm" mobile) — báo ĐANG CHẠY Shadowing mà không cần mở
+    // modal ra xem.
     document.querySelectorAll(".shadowing-on-dot").forEach(dot => {
       dot.classList.toggle("hidden", !active);
     });
@@ -1641,7 +1641,6 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
       setShowVi(s.showVi !== undefined ? s.showVi : true);
       if (s.voiceName) { selectedVoiceName = s.voiceName; setVoiceSelectLabel(); }
       if (s.accentColor) { applyColorTheme(s.accentColor); renderThemeSwatches(); }
-      setShadowingMode(s.shadowingMode === true); // mặc định TẮT (không lưu -> false) để tránh người dùng bất ngờ bị tự lặp câu khi mở lại trang
       setShadowingRepeatCount(s.shadowingRepeatCount !== undefined ? s.shadowingRepeatCount : 2);
       setShadowRecordActive(s.shadowRecordActive === true);
       syncRangeLabels();
@@ -3679,6 +3678,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     document.body.classList.remove("is-reading");
     playAllBtn.disabled = false;
     if (!playAllCancelled) setRepeatAllState(false); // đọc xong tự nhiên (không bị Dừng) mà không lặp nữa -> tắt nút lặp cho khớp trạng thái
+    if (!playAllCancelled) setShadowingMode(false); // đọc xong hết văn bản tự nhiên -> cũng tự thoát Shadowing, không giữ ngầm cho lần đọc kế tiếp
   }
 
   function playAll() { return playAllFrom(0); }
@@ -3702,6 +3702,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     window.speechSynthesis.cancel();
     playAllBtn.disabled = false;
     setRepeatAllState(false);
+    setShadowingMode(false); // dừng -> tự thoát luôn khỏi chế độ Shadowing, không âm thầm giữ lại gây hiểu lầm lần đọc sau
     currentReadingBlockEl = null;
     stopReaderFollowLoop(); // dừng hẳn vòng lặp cuộn-đuổi-theo (tự đặt currentReadingBlockEl = null)
     setReaderBottomSpacer(0); // dừng đọc -> không cần khoảng đệm cuộn-tới-giữa nữa
@@ -4026,8 +4027,13 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   if (shadowingSettingsOverlay) {
     shadowingSettingsOverlay.addEventListener("click", (e) => { if (e.target === shadowingSettingsOverlay) shadowingSettingsOverlay.classList.add("hidden"); });
   }
-  if (shadowingModeCb) {
-    shadowingModeCb.addEventListener("change", () => { setShadowingMode(shadowingModeCb.checked); saveState(); });
+  if (shadowingStartBtn) {
+    shadowingStartBtn.addEventListener("click", () => {
+      setShadowingMode(true);
+      saveState();
+      shadowingSettingsOverlay.classList.add("hidden");
+      playAllFrom(0); // bắt đầu NGAY — đây chính là lý do tên nút là "Bắt đầu Shadowing", không cần bước bật riêng rồi tự đi tìm nút Đọc nữa
+    });
   }
   if (shadowingRepeatToggleEl) {
     shadowingRepeatToggleEl.querySelectorAll(".shadowing-repeat-btn").forEach(btn => {
