@@ -326,10 +326,10 @@
      bão hoà màu xuống, kéo mắt người đọc tập trung đúng vào câu đang
      nghe, giống hiệu ứng "spotlight" sân khấu. Dừng đọc -> mọi thứ tự
      trả lại sáng bình thường ngay (chuyển mượt qua transition ở trên).
-     Thêm :not(.spotlight-zoom-off) — người dùng có thể TẮT RIÊNG hiệu
-     ứng này (nút "Hiệu ứng zoom" trong overlay) mà vẫn ở màn hình tập
-     trung bình thường, xem setSpotlightZoom(). */
-  body.focus-active.is-reading:not(.spotlight-zoom-off) .sentence-block {
+     Hiệu ứng này LUÔN BẬT trong chế độ tập trung (theo yêu cầu người dùng:
+     "mặc định zoom", bỏ nút tắt/mở riêng — trước đây có thể tắt qua nút
+     "Hiệu ứng zoom", giờ bỏ nút đó, luôn áp dụng khi đang đọc). */
+  body.focus-active.is-reading .sentence-block {
     opacity: .3; filter: saturate(.5);
   }
   /* Câu đang đọc: KHÔNG chỉ sáng rõ (opacity/filter ở trên) mà còn tự PHÓNG
@@ -337,7 +337,7 @@
      vào đúng câu đang nghe — đúng yêu cầu "zoom lên nhìn focus hơn". Căn
      giữa khung nhìn được xử lý ở JS (scrollIntoView block:"center") ngay
      lúc câu này bắt đầu đọc, xem speakItem(). */
-  body.focus-active.is-reading:not(.spotlight-zoom-off) .sentence-block.active-playing {
+  body.focus-active.is-reading .sentence-block.active-playing {
     opacity: 1; filter: none;
     transform: scale(1.08);
     transform-origin: center center;
@@ -1170,14 +1170,6 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
       <i data-lucide="focus" class="w-4 h-4 text-[var(--accent-500)]"></i> Chế độ tập trung đọc
     </span>
     <div class="flex items-center gap-2">
-      <!-- Hiệu ứng "zoom" (phóng to + căn giữa câu đang đọc) ĐÔI LÚC gây rối
-           mắt với vài người -> cho phép tắt riêng ngay trong lúc vẫn ở chế
-           độ tập trung toàn màn hình, không cần thoát hẳn ra ngoài. Dùng
-           chung style .toggle-view-btn (is-off = đang TẮT) cho nhất quán
-           với các nút ẩn/hiện Anh-IPA-Việt đã có. -->
-      <button id="spotlightZoomBtn" class="toggle-view-btn inline-flex items-center gap-1.5 font-medium text-sm px-3 py-2 rounded-xl transition active:scale-95" aria-label="Bật/tắt hiệu ứng phóng to và căn giữa câu đang đọc" data-tip="Hiệu ứng zoom">
-        <span class="toggle-view-icon"><i data-lucide="sparkles" class="w-4 h-4"></i></span> <span class="hidden sm:inline">Hiệu ứng zoom</span>
-      </button>
       <button id="exitFocusModeBtn" class="inline-flex items-center gap-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle-hover)] text-slate-700 dark:text-slate-200 font-medium text-sm px-3.5 py-2 rounded-xl transition active:scale-95" aria-label="Thoát toàn màn hình (hoặc bấm Esc)">
         <i data-lucide="minimize" class="w-4 h-4"></i> Thoát
       </button>
@@ -1333,8 +1325,6 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
 
   let selectedVoiceName = "";          // tên giọng đọc người dùng chọn ("" = để hệ thống tự chọn mặc định)
   let isFocusMode = false;             // đang ở chế độ toàn màn hình tập trung đọc?
-  let spotlightZoomActive = true;      // trong chế độ tập trung: có BẬT hiệu ứng phóng to + căn giữa câu đang đọc không? (đôi lúc người dùng thấy rối mắt, có thể tắt riêng — không cần thoát hẳn chế độ tập trung)
-  const spotlightZoomBtn = document.getElementById("spotlightZoomBtn");
 
   const ipaCache = new Map();          // cache IPA theo từ để đỡ gọi API lại
   const viCache  = new Map();          // cache nghĩa tiếng Việt theo từ
@@ -1393,7 +1383,6 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
         showEn: showEn,
         showIpa: showIpa,
         showVi: showVi,
-        spotlightZoom: spotlightZoomActive,
         voiceName: selectedVoiceName,
         accentColor: document.documentElement.getAttribute("data-accent") || "indigo"
       }));
@@ -1513,23 +1502,6 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     });
   }
 
-  // Bật/tắt hiệu ứng "zoom" (phóng to + căn giữa câu đang đọc) trong chế độ
-  // tập trung — tách RIÊNG khỏi việc vào/ra toàn màn hình, vì có người
-  // thích chế độ toàn màn hình (gọn, tắt phân tâm) nhưng đôi lúc KHÔNG
-  // thích hiệu ứng zoom (thấy rối mắt/giật khi câu đang đọc tự phóng to).
-  // body.spotlight-zoom-off tắt cả 2 rule CSS (dim câu khác + scale câu
-  // đang đọc) — xem khối "HIỆU ỨNG SPOTLIGHT..." ở phần CSS.
-  function setSpotlightZoom(active) {
-    spotlightZoomActive = active;
-    document.body.classList.toggle("spotlight-zoom-off", !active);
-    if (spotlightZoomBtn) {
-      spotlightZoomBtn.classList.toggle("is-off", !active);
-      spotlightZoomBtn.title = active
-        ? "Đang BẬT hiệu ứng zoom — bấm để tắt"
-        : "Đang TẮT hiệu ứng zoom — bấm để bật lại";
-    }
-  }
-
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -1539,7 +1511,6 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
         setShowEn(true);
         setShowIpa(true);
         setShowVi(true);
-        setSpotlightZoom(true);
         if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) applyTheme("dark");
         return;
       }
@@ -1554,7 +1525,6 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
       setShowEn(s.showEn !== undefined ? s.showEn : true);
       setShowIpa(s.showIpa !== undefined ? s.showIpa : true);
       setShowVi(s.showVi !== undefined ? s.showVi : true);
-      setSpotlightZoom(s.spotlightZoom !== undefined ? s.spotlightZoom : true);
       if (s.voiceName) { selectedVoiceName = s.voiceName; setVoiceSelectLabel(); }
       if (s.accentColor) { applyColorTheme(s.accentColor); renderThemeSwatches(); }
       syncRangeLabels();
@@ -3898,9 +3868,6 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   focusModeBtn.addEventListener("click", () => { isFocusMode ? exitFocusMode() : enterFocusMode(); });
   printAreaFocusBtn.addEventListener("click", () => { if (!isFocusMode) enterFocusMode(); });
   exitFocusModeBtn.addEventListener("click", exitFocusMode);
-  if (spotlightZoomBtn) {
-    spotlightZoomBtn.addEventListener("click", () => { setSpotlightZoom(!spotlightZoomActive); saveState(); });
-  }
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && isFocusMode) exitFocusMode(); });
   // Người dùng có thể thoát fullscreen THẬT bằng Esc ở cấp hệ thống (không
   // qua nút của app) — "fullscreenchange" báo lại để overlay CSS cũng tắt
