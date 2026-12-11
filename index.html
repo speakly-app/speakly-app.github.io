@@ -1051,6 +1051,16 @@
 
 <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
 
+  <!-- Khung kết quả ghi âm "Luyện Shadowing" cho TOÀN BỘ văn bản — khác với
+       khung ghi âm riêng từng câu (nằm ngay dưới mỗi câu): khi bấm "Bắt đầu
+       Shadowing" CHO CẢ ĐOẠN (không phải nút Shadowing riêng từng câu), mọi
+       lượt "đến lượt bạn" của các câu được GHÉP LIỀN thành 1 file ghi âm
+       DUY NHẤT, dài theo đúng toàn bộ bài đọc — không còn bị cắt vụn thành
+       nhiều file nhỏ từng câu. Hiện ngay sau khi lượt Shadowing cả đoạn kết
+       thúc (đọc hết hoặc bấm Dừng ngay giữa chừng). -->
+  <div id="wholeShadowRecordPanel" class="hidden bg-[var(--bg-card)] rounded-2xl card-elevated ring-1 ring-slate-200 dark:ring-slate-800 p-4 sm:p-5">
+  </div>
+
   <!-- ============================================================
        KHU VỰC NHẬP VĂN BẢN
        ============================================================ -->
@@ -2508,6 +2518,110 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     sharedMicStreamPromise = null;
   }
 
+  // ----------------------------------------------------------------------
+  // GHI ÂM "LUYỆN SHADOWING" CHO TOÀN BỘ VĂN BẢN — khác với ghi âm riêng
+  // từng câu (startShadowRecording/stopShadowRecording ở trên, tạo 1 FILE
+  // RIÊNG mỗi câu): khi Shadowing chạy CẢ ĐOẠN (nút "Bắt đầu Shadowing"),
+  // dùng ĐÚNG 1 MediaRecorder xuyên suốt cả bài, chỉ pause()/resume() quanh
+  // mỗi "lượt của bạn" (không stop()/start() nhiều lần) — nhờ vậy máy vẫn
+  // KHÔNG BAO GIỜ bị ghi lẫn (pause trong lúc TTS đọc mẫu), nhưng kết quả
+  // cuối cùng là 1 FILE DUY NHẤT nối liền toàn bộ các lượt tự đọc, đúng
+  // như luyện đọc cả đoạn dài, không bị cắt vụn từng câu.
+  let wholeShadowRecorder = null;
+  let wholeShadowChunks = [];
+  let wholeShadowBlob = null;
+  let wholeShadowUrl = null;
+
+  async function startWholeShadowRecording() {
+    if (!supportsRecording) return false;
+    if (wholeShadowRecorder) { try { wholeShadowRecorder.stop(); } catch (e) {} wholeShadowRecorder = null; } // dọn phiên cũ sót lại (phòng hờ)
+    try {
+      const stream = await getSharedMicStream();
+      wholeShadowChunks = [];
+      const mimeType = ["audio/webm", "audio/ogg", "audio/mp4"].find(t => window.MediaRecorder.isTypeSupported && window.MediaRecorder.isTypeSupported(t)) || "";
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) wholeShadowChunks.push(e.data); };
+      recorder.start();
+      // "Vũ trang" sẵn nhưng pause ngay — CHƯA ghi tiếng nào cho tới khi câu
+      // đầu tiên vào "lượt của bạn" (resumeWholeShadowRecording() gọi sau).
+      if (typeof recorder.pause === "function") recorder.pause();
+      wholeShadowRecorder = recorder;
+      return true;
+    } catch (e) { return false; } // không có mic/bị từ chối quyền -> bỏ qua ghi âm, Shadowing vẫn chạy bình thường
+  }
+
+  function resumeWholeShadowRecording() {
+    if (wholeShadowRecorder && wholeShadowRecorder.state === "paused") { try { wholeShadowRecorder.resume(); } catch (e) {} }
+  }
+  function pauseWholeShadowRecording() {
+    if (wholeShadowRecorder && wholeShadowRecorder.state === "recording") { try { wholeShadowRecorder.pause(); } catch (e) {} }
+  }
+  function finishWholeShadowRecordingIfAny() {
+    return new Promise((resolve) => {
+      if (!wholeShadowRecorder) { resolve(); return; }
+      const recorder = wholeShadowRecorder;
+      wholeShadowRecorder = null;
+      if (recorder.state === "inactive") { resolve(); return; }
+      recorder.onstop = () => {
+        const blob = new Blob(wholeShadowChunks, { type: recorder.mimeType || "audio/webm" });
+        if (blob.size > 0) {
+          if (wholeShadowUrl) URL.revokeObjectURL(wholeShadowUrl);
+          wholeShadowBlob = blob;
+          wholeShadowUrl = URL.createObjectURL(blob);
+          renderWholeShadowRecordPanel();
+        }
+        resolve();
+      };
+      try { recorder.stop(); } catch (e) { resolve(); }
+    });
+  }
+
+  function renderWholeShadowRecordPanel() {
+    const panel = document.getElementById("wholeShadowRecordPanel");
+    if (!panel || !wholeShadowUrl) return;
+    panel.classList.remove("hidden");
+    panel.innerHTML = "";
+
+    const note = document.createElement("div");
+    note.className = "flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300 mb-3";
+    note.innerHTML = `<i data-lucide="mic" class="w-4 h-4 text-[var(--accent-500)]"></i> Đã ghi âm lại TOÀN BỘ các lượt bạn tự đọc trong buổi Shadowing này — ghép liền thành 1 file (máy im lặng lúc ghi, không lẫn tiếng TTS). Nghe lại hoặc tải xuống để tự kiểm tra.`;
+    panel.appendChild(note);
+
+    const actions = document.createElement("div");
+    actions.className = "flex items-center gap-2";
+
+    const playBtn = document.createElement("button");
+    playBtn.className = "inline-flex items-center gap-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle-hover)] text-slate-700 dark:text-slate-200 font-medium text-sm px-3.5 py-2 rounded-xl transition active:scale-95";
+    playBtn.innerHTML = `<i data-lucide="play" class="w-3.5 h-3.5"></i> Nghe lại`;
+    playBtn.addEventListener("click", () => { if (wholeShadowUrl) new Audio(wholeShadowUrl).play().catch(() => {}); });
+
+    const downloadBtn = document.createElement("button");
+    downloadBtn.className = "inline-flex items-center gap-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle-hover)] text-slate-700 dark:text-slate-200 font-medium text-sm px-3.5 py-2 rounded-xl transition active:scale-95";
+    downloadBtn.innerHTML = `<i data-lucide="download" class="w-3.5 h-3.5"></i> Tải xuống`;
+    downloadBtn.addEventListener("click", () => {
+      if (!wholeShadowUrl) return;
+      const ext = (wholeShadowBlob.type || "").includes("mp4") ? "m4a" : (wholeShadowBlob.type || "").includes("ogg") ? "ogg" : "webm";
+      const a = document.createElement("a");
+      a.href = wholeShadowUrl;
+      a.download = `shadowing-ca-doan.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    });
+
+    const closeBtn = document.createElement("button");
+    closeBtn.className = "inline-flex items-center justify-center w-9 h-9 rounded-xl text-slate-400 hover:bg-[var(--bg-subtle)] hover:text-slate-600 dark:hover:text-slate-200 transition ml-auto";
+    closeBtn.setAttribute("aria-label", "Đóng");
+    closeBtn.innerHTML = `<i data-lucide="x" class="w-4 h-4"></i>`;
+    closeBtn.addEventListener("click", () => { panel.classList.add("hidden"); });
+
+    actions.appendChild(playBtn);
+    actions.appendChild(downloadBtn);
+    actions.appendChild(closeBtn);
+    panel.appendChild(actions);
+    if (window.lucide) lucide.createIcons({ root: panel });
+  }
+
   function setRecordBtnRecording(item, recording) {
     item.recordBtnEl.dataset.recording = recording ? "1" : "0";
     item.recordBtnEl.classList.toggle("sentence-record-btn-active", recording);
@@ -2741,15 +2855,30 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   // còn phụ thuộc "Ghi âm lượt cuối" có bật hay không), vì giá trị cốt lõi
   // của Shadowing (tự đọc lại, có highlight từ + thời gian thích ứng) nên
   // có sẵn luôn; ghi âm chỉ là 1 LỰA CHỌN THÊM trong lúc lượt này diễn ra.
-  async function runShadowingYourTurn(item, estimatedTtsMs) {
+  // useWholeRecorder = true khi đang Shadowing CẢ ĐOẠN (nút "Bắt đầu
+  // Shadowing") -> dùng 1 recorder DUY NHẤT xuyên suốt cả bài (chỉ pause/
+  // resume, xem startWholeShadowRecording()), ra 1 file dài cho cả đoạn;
+  // false khi Shadowing RIÊNG 1 câu (nút ở từng câu) -> giữ nguyên cách cũ,
+  // mỗi câu ra 1 file riêng của chính câu đó.
+  async function runShadowingYourTurn(item, estimatedTtsMs, useWholeRecorder) {
     const estimateLabelMs = Math.max(1200, Math.round(estimatedTtsMs * 1.4));
     showShadowingYourTurn(item, true, estimateLabelMs);
-    const recordingStarted = shadowRecordActive ? await startShadowRecording(item) : false;
+    let recordingStarted = false;
+    if (useWholeRecorder) {
+      if (shadowRecordActive) resumeWholeShadowRecording();
+    } else {
+      recordingStarted = shadowRecordActive ? await startShadowRecording(item) : false;
+    }
     await waitForUserTurnSpeech(item, estimatedTtsMs);
     showShadowingYourTurn(item, false);
     item.wordSpans.forEach(cell => cell.classList.remove("speaking"));
-    if (recordingStarted) await stopShadowRecording(item);
+    if (useWholeRecorder) {
+      if (shadowRecordActive) pauseWholeShadowRecording();
+    } else if (recordingStarted) {
+      await stopShadowRecording(item);
+    }
   }
+
 
   function startShadowRecording(item) {
     return new Promise((resolve) => {
@@ -3758,7 +3887,13 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   // "Shadowing" RIÊNG của từng câu (chỉ muốn luyện đúng 1 câu đó, không
   // muốn tự động đọc tiếp cả đoạn còn lại). Bỏ trống = đọc tới hết văn bản
   // như trước (hành vi mặc định không đổi).
-  async function playAllFrom(startIndex, endIndexExclusive) {
+  // isWholeTextShadow (tuỳ chọn, mặc định false): CHỈ true khi gọi từ nút
+  // "Bắt đầu Shadowing" CHO CẢ ĐOẠN — báo cho nhánh Shadowing dùng recorder
+  // DUY NHẤT xuyên suốt cả bài (xem startWholeShadowRecording()) thay vì
+  // tạo 1 file riêng mỗi câu, để luyện/lưu đúng kiểu "đọc toàn bộ, lưu đoạn
+  // dài". Nút Shadowing riêng từng câu KHÔNG truyền cờ này (mặc định false)
+  // nên vẫn giữ nguyên hành vi 1-file-mỗi-câu như trước.
+  async function playAllFrom(startIndex, endIndexExclusive, isWholeTextShadow) {
     if (currentItems.length === 0 || isPlayingAll) return;
     const endIdx = (typeof endIndexExclusive === "number") ? endIndexExclusive : currentItems.length;
     const myGen = ++playGeneration; // vô hiệu hoá NGAY mọi lượt đọc cũ đang chạy, kể cả khi cờ playAllCancelled bị lượt đó đọc trễ
@@ -3771,6 +3906,14 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     // bật/tắt theo từng câu riêng) để tránh nhấp nháy sáng-tối giữa các
     // câu trong lúc nghỉ ngắn (sentence/paragraph pause).
     document.body.classList.add("is-reading");
+
+    // Shadowing CẢ ĐOẠN + có bật "Ghi âm" -> mở 1 recorder DUY NHẤT xuyên
+    // suốt cả bài NGAY TỪ ĐẦU (trước khi đọc câu đầu tiên), xem giải thích
+    // ở isWholeTextShadow phía trên. Shadowing riêng từng câu thì KHÔNG mở
+    // ở đây (vẫn tự mở/đóng theo từng câu như cũ trong runShadowingYourTurn).
+    if (isWholeTextShadow && shadowingModeActive && shadowRecordActive) {
+      await startWholeShadowRecording();
+    }
 
     const sentencePauseMs = readNumberInput(sentencePauseInput, 0.4, 0, 10) * 1000;
     const paragraphPauseMs = readNumberInput(paragraphPauseInput, 1.2, 0, 15) * 1000;
@@ -3828,7 +3971,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
             if (playAllCancelled || myGen !== playGeneration) break;
           }
           if (!playAllCancelled && myGen === playGeneration) {
-            await runShadowingYourTurn(item, lastTtsDurationMs);
+            await runShadowingYourTurn(item, lastTtsDurationMs, isWholeTextShadow);
           }
         } else {
           // (c) Bình thường — đọc 1 lượt duy nhất.
@@ -3856,6 +3999,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     playAllBtn.disabled = false;
     if (!playAllCancelled) setRepeatAllState(false); // đọc xong tự nhiên (không bị Dừng) mà không lặp nữa -> tắt nút lặp cho khớp trạng thái
     if (!playAllCancelled) setShadowingMode(false); // đọc xong hết văn bản tự nhiên -> cũng tự thoát Shadowing, không giữ ngầm cho lần đọc kế tiếp
+    await finishWholeShadowRecordingIfAny(); // đọc xong hẳn (tự nhiên) -> đóng + xuất file ghi âm GHÉP LIỀN cả đoạn (nếu có đang mở)
     // Chỉ nhả mic khi KHÔNG có ai đang ghi âm tay riêng 1 câu (activeRecordingItem) —
     // 2 hệ thống ghi âm (Shadowing vs ghi âm tay từng câu) dùng CHUNG 1 stream,
     // nhả giữa lúc người dùng đang ghi tay sẽ cắt ngang bản ghi của họ.
@@ -3874,7 +4018,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     repeatAllBtn.title = active ? "Đang lặp lại toàn bộ — bấm để tắt" : "Lặp lại toàn bộ văn bản liên tục";
   }
 
-  function stopAll() {
+  async function stopAll() {
     playAllCancelled = true;
     playGeneration++; // vô hiệu hoá ngay mọi lượt đọc đang chạy (kể cả đang ở sentence-level loop)
     isPlayingAll = false;
@@ -3885,6 +4029,10 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     playAllBtn.disabled = false;
     setRepeatAllState(false);
     setShadowingMode(false); // dừng -> tự thoát luôn khỏi chế độ Shadowing, không âm thầm giữ lại gây hiểu lầm lần đọc sau
+    // QUAN TRỌNG: phải ĐÓNG xong recorder ghép-liền-cả-đoạn (lấy đủ dữ liệu
+    // đã ghi tới lúc này) TRƯỚC KHI nhả hẳn stream mic ở dưới — nhả stream
+    // trước sẽ cắt ngang dữ liệu đang dang dở, hỏng file.
+    await finishWholeShadowRecordingIfAny();
     if (!activeRecordingItem) releaseSharedMicStream(); // xem giải thích cùng ở playAllFrom() — không nhả giữa lúc đang ghi tay 1 câu
     currentReadingBlockEl = null;
     stopReaderFollowLoop(); // dừng hẳn vòng lặp cuộn-đuổi-theo (tự đặt currentReadingBlockEl = null)
@@ -4215,7 +4363,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
       setShadowingMode(true);
       saveState();
       shadowingSettingsOverlay.classList.add("hidden");
-      playAllFrom(0); // bắt đầu NGAY — đây chính là lý do tên nút là "Bắt đầu Shadowing", không cần bước bật riêng rồi tự đi tìm nút Đọc nữa
+      playAllFrom(0, undefined, true); // bắt đầu NGAY — true = Shadowing CẢ ĐOẠN, ghi âm (nếu bật) ghép thành 1 file DUY NHẤT cho cả bài, không cắt vụn từng câu
     });
   }
   if (shadowingRepeatToggleEl) {
