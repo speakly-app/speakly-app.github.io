@@ -2433,6 +2433,38 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   const supportsRecording = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
   let activeRecordingItem = null; // item đang ghi âm (nếu có) — đảm bảo chỉ 1 câu ghi âm tại 1 thời điểm
 
+  // ----------------------------------------------------------------------
+  // MICROPHONE DÙNG CHUNG — trước đây MỖI lần ghi âm (mỗi câu, mỗi lượt
+  // Shadowing) đều tự gọi getUserMedia() riêng, khiến trình duyệt có thể
+  // hỏi lại quyền truy cập mic LẶP LẠI nhiều lần liên tục trong 1 buổi đọc
+  // (lỗi thực tế người dùng gặp: "mỗi đoạn nó xin quyền"). Giờ chỉ xin
+  // quyền + mở mic 1 LẦN DUY NHẤT (lần ghi âm đầu tiên), rồi TÁI SỬ DỤNG
+  // đúng 1 MediaStream đó cho mọi lượt ghi âm sau — chỉ tạo MediaRecorder
+  // MỚI mỗi lượt (rẻ, không cần hỏi quyền lại), KHÔNG dừng hẳn track của
+  // stream sau mỗi lượt nữa. Chỉ tắt hẳn mic (nhả track) khi bấm "Dừng
+  // ngay" hoặc đọc xong toàn bộ — xem releaseSharedMicStream().
+  let sharedMicStream = null;
+  let sharedMicStreamPromise = null;
+  function getSharedMicStream() {
+    if (sharedMicStream && sharedMicStream.getTracks().some(t => t.readyState === "live")) {
+      return Promise.resolve(sharedMicStream);
+    }
+    if (sharedMicStreamPromise) return sharedMicStreamPromise;
+    sharedMicStreamPromise = navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+      sharedMicStream = stream;
+      sharedMicStreamPromise = null;
+      return stream;
+    }).catch((err) => { sharedMicStreamPromise = null; throw err; });
+    return sharedMicStreamPromise;
+  }
+  function releaseSharedMicStream() {
+    if (sharedMicStream) {
+      sharedMicStream.getTracks().forEach(t => t.stop());
+      sharedMicStream = null;
+    }
+    sharedMicStreamPromise = null;
+  }
+
   function setRecordBtnRecording(item, recording) {
     item.recordBtnEl.dataset.recording = recording ? "1" : "0";
     item.recordBtnEl.classList.toggle("sentence-record-btn-active", recording);
@@ -2451,7 +2483,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     if (activeRecordingItem && activeRecordingItem !== item) {
       stopRecordingForItem(activeRecordingItem);
     }
-    navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+    getSharedMicStream().then((stream) => {
       activeRecordingItem = item;
       item._recordStream = stream;
       item._recordChunks = [];
@@ -2467,7 +2499,9 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
         if (item.recordedUrl) URL.revokeObjectURL(item.recordedUrl); // dọn URL cũ (nếu ghi lại), tránh rò rỉ bộ nhớ
         item.recordedBlob = new Blob(item._recordChunks, { type: recorder.mimeType || "audio/webm" });
         item.recordedUrl = URL.createObjectURL(item.recordedBlob);
-        stream.getTracks().forEach(t => t.stop()); // tắt hẳn micro khi xong, không giữ "đèn đang nghe" vô ích
+        // KHÔNG dừng track của stream ở đây nữa — stream này dùng CHUNG cho
+        // mọi lượt ghi âm tiếp theo (xem getSharedMicStream()), chỉ nhả hẳn
+        // khi bấm "Dừng ngay" (stopAll) hoặc đọc xong toàn bộ.
         item._recorderDone = true;
         maybeFinalizeRecording(item);
       };
@@ -2677,7 +2711,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   function startShadowRecording(item) {
     return new Promise((resolve) => {
       if (!supportsRecording) { resolve(false); return; }
-      navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+      getSharedMicStream().then((stream) => {
         item._shadowStream = stream;
         item._shadowChunks = [];
         const mimeType = ["audio/webm", "audio/ogg", "audio/mp4"].find(t => window.MediaRecorder.isTypeSupported && window.MediaRecorder.isTypeSupported(t)) || "";
@@ -2698,7 +2732,8 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
         if (item.recordedUrl) URL.revokeObjectURL(item.recordedUrl);
         item.recordedBlob = new Blob(item._shadowChunks, { type: recorder.mimeType || "audio/webm" });
         item.recordedUrl = URL.createObjectURL(item.recordedBlob);
-        if (item._shadowStream) item._shadowStream.getTracks().forEach(t => t.stop());
+        // KHÔNG dừng track của stream — dùng CHUNG cho các câu/lượt tiếp
+        // theo (xem getSharedMicStream()), chỉ nhả hẳn khi Dừng ngay/đọc xong.
         renderShadowRecordPanel(item);
         resolve();
       };
@@ -3753,6 +3788,10 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     playAllBtn.disabled = false;
     if (!playAllCancelled) setRepeatAllState(false); // đọc xong tự nhiên (không bị Dừng) mà không lặp nữa -> tắt nút lặp cho khớp trạng thái
     if (!playAllCancelled) setShadowingMode(false); // đọc xong hết văn bản tự nhiên -> cũng tự thoát Shadowing, không giữ ngầm cho lần đọc kế tiếp
+    // Chỉ nhả mic khi KHÔNG có ai đang ghi âm tay riêng 1 câu (activeRecordingItem) —
+    // 2 hệ thống ghi âm (Shadowing vs ghi âm tay từng câu) dùng CHUNG 1 stream,
+    // nhả giữa lúc người dùng đang ghi tay sẽ cắt ngang bản ghi của họ.
+    if (!playAllCancelled && !activeRecordingItem) releaseSharedMicStream();
   }
 
   function playAll() { return playAllFrom(0); }
@@ -3778,6 +3817,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     playAllBtn.disabled = false;
     setRepeatAllState(false);
     setShadowingMode(false); // dừng -> tự thoát luôn khỏi chế độ Shadowing, không âm thầm giữ lại gây hiểu lầm lần đọc sau
+    if (!activeRecordingItem) releaseSharedMicStream(); // xem giải thích cùng ở playAllFrom() — không nhả giữa lúc đang ghi tay 1 câu
     currentReadingBlockEl = null;
     stopReaderFollowLoop(); // dừng hẳn vòng lặp cuộn-đuổi-theo (tự đặt currentReadingBlockEl = null)
     setReaderBottomSpacer(0); // dừng đọc -> không cần khoảng đệm cuộn-tới-giữa nữa
