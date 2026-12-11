@@ -428,6 +428,30 @@
     50% { box-shadow: 0 0 0 5px rgba(225,29,72,0); }
   }
 
+  /* Nút Shadowing RIÊNG của từng câu — luyện ngay 1 câu duy nhất (không tự
+     đọc tiếp các câu sau), dùng cấu hình chung (số lần lặp/ghi âm) từ modal
+     cài đặt. Màu tím/indigo để phân biệt rõ với Ghi âm (đỏ) và Lặp lại
+     (màu accent), vẫn cùng kích thước nút tròn cho đồng bộ hàng nút. */
+  .sentence-shadow-btn {
+    flex: none; width: 22px; height: 22px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    color: #94a3b8; background: #f1f5f9;
+    transition: background .15s, color .15s;
+  }
+  .sentence-shadow-btn:hover { background: #ede9fe; color: #6d28d9; }
+  .dark .sentence-shadow-btn { color: #64748b; background: rgba(148,163,184,.12); }
+  .dark .sentence-shadow-btn:hover { background: rgba(124,58,237,.25); color: #c4b5fd; }
+  .sentence-block.active-playing .sentence-shadow-btn {
+    color: #fff; background: #7c3aed;
+    animation: shadow-pulse 1.1s ease-in-out infinite;
+  }
+  body:not(.shadowing-active) .sentence-block.active-playing .sentence-shadow-btn { animation: none; background: #f1f5f9; color: #94a3b8; } /* chỉ pulse khi đang Shadowing thực sự, đọc/lặp thường giữ nguyên màu mặc định */
+  .dark body:not(.shadowing-active) .sentence-block.active-playing .sentence-shadow-btn { background: rgba(148,163,184,.12); color: #64748b; }
+  @keyframes shadow-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(124,58,237,.5); }
+    50% { box-shadow: 0 0 0 5px rgba(124,58,237,0); }
+  }
+
   /* Khung kết quả ghi âm — hiện NGAY DƯỚI câu sau khi ghi âm xong, gồm %
      khớp (màu theo mức), nhận xét, câu nhận diện được, và 3 nút hành
      động (nghe lại/tải xuống/ghi lại). Viền trái màu theo % để nhận ra
@@ -1499,6 +1523,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   // tìm nút Đọc" nữa, vì đó chính là điều gây khó hiểu người dùng phản hồi.
   function setShadowingMode(active) {
     shadowingModeActive = active;
+    document.body.classList.toggle("shadowing-active", active); // dùng để chỉ pulse nút Shadowing của câu KHI thực sự đang Shadowing, không lẫn với đọc/lặp thường
     // Dấu chấm xanh nhỏ trên 2 nút mở cài đặt (desktop icon + dòng trong
     // popover "Thêm" mobile) — báo ĐANG CHẠY Shadowing mà không cần mở
     // modal ra xem.
@@ -3384,6 +3409,24 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
         else startRecordingForItem(item);
       });
 
+      // Nút SHADOWING RIÊNG của câu này — luyện ngay đúng 1 câu (không tự
+      // đọc tiếp các câu sau), dùng chung cấu hình số lần lặp/ghi âm đang
+      // đặt trong modal cài đặt Shadowing. Tái dùng lại nguyên vẹn
+      // playAllFrom() + cờ shadowingModeActive — chỉ giới hạn phạm vi
+      // qua endIndexExclusive (xem playAllFrom()), không cần viết lại
+      // logic riêng, đảm bảo luyện 1 câu và luyện cả đoạn HÀNH XỬ Y HỆT
+      // NHAU (cùng 1 engine), chỉ khác phạm vi.
+      const shadowBtn = document.createElement("button");
+      shadowBtn.className = "sentence-shadow-btn";
+      shadowBtn.setAttribute("aria-label", "Luyện Shadowing riêng câu này");
+      shadowBtn.setAttribute("data-tip", "Shadowing");
+      shadowBtn.innerHTML = `<i data-lucide="repeat-2" class="w-3 h-3"></i>`;
+      shadowBtn.addEventListener("click", () => {
+        stopAll();
+        setShadowingMode(true);
+        playAllFrom(i, i + 1);
+      });
+
       const { row, wordCells, numberCells } = buildWordCellsForSentence(item);
       // Gộp cả 2 loại ô theo đúng vị trí xuất hiện trong câu (để copy/export
       // và các danh sách phụ thuộc thứ tự hiển thị đúng như văn bản gốc).
@@ -3441,6 +3484,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
       controlsRow1.appendChild(playBtn);
       controlsRow1.appendChild(repeatBtn);
       controlsRow1.appendChild(recordBtn);
+      controlsRow1.appendChild(shadowBtn);
       const controlsRow2 = document.createElement("div");
       controlsRow2.className = "sentence-controls-row";
       controlsRow2.appendChild(enToggleBtn);
@@ -3691,8 +3735,14 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   // mãi — KHÔNG tự chuyển sang câu kế tiếp — cho đến khi người dùng tắt cờ
   // đó (bấm lại nút Lặp lại) hoặc bấm Dừng; sau đó mới đọc tiếp các câu
   // phía dưới như bình thường.
-  async function playAllFrom(startIndex) {
+  // startIndex: câu bắt đầu đọc. endIndexExclusive (tuỳ chọn): CHỈ đọc tới
+  // trước câu này thì dừng (không đọc tiếp các câu sau) — dùng cho nút
+  // "Shadowing" RIÊNG của từng câu (chỉ muốn luyện đúng 1 câu đó, không
+  // muốn tự động đọc tiếp cả đoạn còn lại). Bỏ trống = đọc tới hết văn bản
+  // như trước (hành vi mặc định không đổi).
+  async function playAllFrom(startIndex, endIndexExclusive) {
     if (currentItems.length === 0 || isPlayingAll) return;
+    const endIdx = (typeof endIndexExclusive === "number") ? endIndexExclusive : currentItems.length;
     const myGen = ++playGeneration; // vô hiệu hoá NGAY mọi lượt đọc cũ đang chạy, kể cả khi cờ playAllCancelled bị lượt đó đọc trễ
     isPlayingAll = true;
     playAllCancelled = false;
@@ -3712,7 +3762,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     // bấm Dừng — giống hệt cách nút lặp lại RIÊNG TỪNG CÂU đã hoạt động.
     let from = startIndex;
     do {
-      for (let i = from; i < currentItems.length; i++) {
+      for (let i = from; i < endIdx; i++) {
         if (playAllCancelled || myGen !== playGeneration) break;
         const item = currentItems[i];
         if (item.sentenceBlockEl) item.sentenceBlockEl.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -3768,7 +3818,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
         }
         if (playAllCancelled || myGen !== playGeneration) break;
 
-        if (i < currentItems.length - 1) {
+        if (i < endIdx - 1) {
           const next = currentItems[i + 1];
           const pauseMs = (next.paragraphIndex !== item.paragraphIndex) ? paragraphPauseMs : sentencePauseMs;
           await cancellableSleep(pauseMs);
