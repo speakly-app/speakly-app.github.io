@@ -2600,6 +2600,8 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   let wholeShadowChunks = [];
   let wholeShadowBlob = null;
   let wholeShadowUrl = null;
+  let wholeShadowActiveMs = 0;      // tổng thời gian THỰC SỰ đang ghi (cộng dồn qua các lần resume/pause, KHÔNG tính lúc pause)
+  let wholeShadowSegmentStartMs = null; // thời điểm bắt đầu đoạn đang ghi hiện tại (null = đang pause, không tính)
 
   async function startWholeShadowRecording() {
     if (!supportsRecording) return false;
@@ -2607,6 +2609,8 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     try {
       const stream = await getSharedMicStream();
       wholeShadowChunks = [];
+      wholeShadowActiveMs = 0;
+      wholeShadowSegmentStartMs = null;
       const mimeType = ["audio/webm", "audio/ogg", "audio/mp4"].find(t => window.MediaRecorder.isTypeSupported && window.MediaRecorder.isTypeSupported(t)) || "";
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
       recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) wholeShadowChunks.push(e.data); };
@@ -2620,14 +2624,24 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   }
 
   function resumeWholeShadowRecording() {
-    if (wholeShadowRecorder && wholeShadowRecorder.state === "paused") { try { wholeShadowRecorder.resume(); } catch (e) {} }
+    if (wholeShadowRecorder && wholeShadowRecorder.state === "paused") {
+      try { wholeShadowRecorder.resume(); wholeShadowSegmentStartMs = Date.now(); } catch (e) {}
+    }
   }
   function pauseWholeShadowRecording() {
-    if (wholeShadowRecorder && wholeShadowRecorder.state === "recording") { try { wholeShadowRecorder.pause(); } catch (e) {} }
+    if (wholeShadowRecorder && wholeShadowRecorder.state === "recording") {
+      try {
+        wholeShadowRecorder.pause();
+        if (wholeShadowSegmentStartMs) { wholeShadowActiveMs += Date.now() - wholeShadowSegmentStartMs; wholeShadowSegmentStartMs = null; }
+      } catch (e) {}
+    }
   }
   function finishWholeShadowRecordingIfAny() {
     return new Promise((resolve) => {
       if (!wholeShadowRecorder) { resolve(); return; }
+      // Chốt luôn đoạn đang ghi (nếu còn dang dở, chưa pause) vào tổng thời
+      // gian — tránh thiếu đoạn cuối cùng khi dừng giữa lúc đang ghi.
+      if (wholeShadowSegmentStartMs) { wholeShadowActiveMs += Date.now() - wholeShadowSegmentStartMs; wholeShadowSegmentStartMs = null; }
       const recorder = wholeShadowRecorder;
       wholeShadowRecorder = null;
       if (recorder.state === "inactive") { resolve(); return; }
@@ -2645,6 +2659,65 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     });
   }
 
+  // ----------------------------------------------------------------------
+  // CHI TIẾT BẢN GHI + NGHE LẠI CÓ THỂ DỪNG GIỮA CHỪNG — dùng chung cho cả
+  // 3 khung kết quả ghi âm (ghi tay từng câu/chấm điểm, Shadowing từng câu,
+  // Shadowing cả đoạn). Trước đây "Nghe lại" chỉ tạo `new Audio().play()`
+  // không giữ tham chiếu — không có cách dừng giữa chừng, không có thông
+  // tin thời lượng/kích thước file.
+  function formatAudioDuration(ms) {
+    const totalSec = Math.max(0, Math.round((ms || 0) / 1000));
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    return `${m}:${String(s).padStart(2, "0")}`;
+  }
+  function formatFileSize(bytes) {
+    if (!bytes) return "0 KB";
+    const kb = bytes / 1024;
+    return kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${Math.round(kb)} KB`;
+  }
+
+  // Chỉ 1 bản ghi được phát tại 1 thời điểm — bấm "Nghe lại" ở bản KHÁC
+  // trong lúc đang phát 1 bản sẽ tự dừng bản cũ trước.
+  let currentlyPlayingStopFn = null;
+
+  // Gắn hành vi Nghe lại <-> Dừng cho 1 nút: bấm lần 1 = phát, bấm LẠI khi
+  // đang phát = DỪNG NGAY giữa chừng (trước đây không thể dừng, phải nghe
+  // hết hoặc bấm đè chồng 2 bản — đúng phản hồi người dùng "bấm nghe lại
+  // làm sao để tắt... cho tắt giữa chừng"). getUrl là hàm trả về URL hiện
+  // tại (gọi LẠI mỗi lần bấm, không chụp 1 lần, để luôn lấy đúng bản ghi
+  // MỚI NHẤT nếu người dùng ghi lại).
+  function wireRecordPlayButton(btn, getUrl, iconSize) {
+    let audio = null;
+    const sz = iconSize || "w-3.5 h-3.5";
+    const setUI = (playing) => {
+      btn.innerHTML = playing
+        ? `<i data-lucide="square" class="${sz}"></i> Dừng`
+        : `<i data-lucide="play" class="${sz}"></i> Nghe lại`;
+      if (window.lucide) lucide.createIcons({ root: btn });
+    };
+    const stopThis = () => {
+      if (audio) { try { audio.pause(); audio.currentTime = 0; } catch (e) {} }
+      setUI(false);
+      if (currentlyPlayingStopFn === stopThis) currentlyPlayingStopFn = null;
+    };
+    setUI(false); // hiện nhãn "Nghe lại" NGAY từ đầu — trước đây bỏ sót bước này khiến nút trống rỗng cho tới lần bấm đầu tiên
+    btn.addEventListener("click", () => {
+      if (audio && !audio.paused) { stopThis(); return; }
+      const url = getUrl();
+      if (!url) return;
+      if (currentlyPlayingStopFn) currentlyPlayingStopFn(); // chỉ 1 bản phát tại 1 lúc -> dừng bản khác đang phát trước
+      audio = new Audio(url);
+      // Cập nhật UI "Dừng" NGAY khi bấm (audio.paused đã chuyển false
+      // NGAY LẬP TỨC lúc gọi play(), theo đúng chuẩn HTML — không cần chờ
+      // sự kiện "playing" mới đổi UI, phản hồi nhanh hơn với người dùng).
+      audio.addEventListener("ended", () => setUI(false));
+      currentlyPlayingStopFn = stopThis;
+      audio.play().catch(() => { setUI(false); currentlyPlayingStopFn = null; });
+      setUI(true);
+    });
+  }
+
   function renderWholeShadowRecordPanel() {
     const panel = document.getElementById("wholeShadowRecordPanel");
     if (!panel || !wholeShadowUrl) return;
@@ -2652,17 +2725,21 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     panel.innerHTML = "";
 
     const note = document.createElement("div");
-    note.className = "flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300 mb-3";
+    note.className = "flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300 mb-2";
     note.innerHTML = `<i data-lucide="mic" class="w-4 h-4 text-[var(--accent-500)]"></i> Đã ghi âm lại TOÀN BỘ các lượt bạn tự đọc trong buổi Shadowing này — ghép liền thành 1 file (máy im lặng lúc ghi, không lẫn tiếng TTS). Nghe lại hoặc tải xuống để tự kiểm tra.`;
     panel.appendChild(note);
+
+    const detail = document.createElement("div");
+    detail.className = "text-xs text-slate-400 dark:text-slate-500 mb-3";
+    detail.innerHTML = `<i data-lucide="clock" class="w-3 h-3 inline"></i> Thời lượng ${formatAudioDuration(wholeShadowActiveMs)} · ${formatFileSize(wholeShadowBlob ? wholeShadowBlob.size : 0)}`;
+    panel.appendChild(detail);
 
     const actions = document.createElement("div");
     actions.className = "flex items-center gap-2";
 
     const playBtn = document.createElement("button");
     playBtn.className = "inline-flex items-center gap-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle-hover)] text-slate-700 dark:text-slate-200 font-medium text-sm px-3.5 py-2 rounded-xl transition active:scale-95";
-    playBtn.innerHTML = `<i data-lucide="play" class="w-3.5 h-3.5"></i> Nghe lại`;
-    playBtn.addEventListener("click", () => { if (wholeShadowUrl) new Audio(wholeShadowUrl).play().catch(() => {}); });
+    wireRecordPlayButton(playBtn, () => wholeShadowUrl);
 
     const downloadBtn = document.createElement("button");
     downloadBtn.className = "inline-flex items-center gap-1.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-subtle-hover)] text-slate-700 dark:text-slate-200 font-medium text-sm px-3.5 py-2 rounded-xl transition active:scale-95";
@@ -2721,10 +2798,12 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
       item._mediaRecorder = recorder;
       recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) item._recordChunks.push(e.data); };
+      const recordStartMs = Date.now();
       recorder.onstop = () => {
         if (item.recordedUrl) URL.revokeObjectURL(item.recordedUrl); // dọn URL cũ (nếu ghi lại), tránh rò rỉ bộ nhớ
         item.recordedBlob = new Blob(item._recordChunks, { type: recorder.mimeType || "audio/webm" });
         item.recordedUrl = URL.createObjectURL(item.recordedBlob);
+        item.recordedDurationMs = Date.now() - recordStartMs; // chi tiết thời lượng để hiện trong khung kết quả
         // KHÔNG dừng track của stream ở đây nữa — stream này dùng CHUNG cho
         // mọi lượt ghi âm tiếp theo (xem getSharedMicStream()), chỉ nhả hẳn
         // khi bấm "Dừng ngay" (stopAll) hoặc đọc xong toàn bộ.
@@ -2988,6 +3067,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
         const mimeType = ["audio/webm", "audio/ogg", "audio/mp4"].find(t => window.MediaRecorder.isTypeSupported && window.MediaRecorder.isTypeSupported(t)) || "";
         const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
         item._shadowRecorder = recorder;
+        item._shadowRecordStartMs = Date.now();
         recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) item._shadowChunks.push(e.data); };
         recorder.start();
         resolve(true);
@@ -3003,6 +3083,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
         if (item.recordedUrl) URL.revokeObjectURL(item.recordedUrl);
         item.recordedBlob = new Blob(item._shadowChunks, { type: recorder.mimeType || "audio/webm" });
         item.recordedUrl = URL.createObjectURL(item.recordedBlob);
+        item.recordedDurationMs = Date.now() - (item._shadowRecordStartMs || Date.now());
         // KHÔNG dừng track của stream — dùng CHUNG cho các câu/lượt tiếp
         // theo (xem getSharedMicStream()), chỉ nhả hẳn khi Dừng ngay/đọc xong.
         renderShadowRecordPanel(item);
@@ -3027,13 +3108,17 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     note.innerHTML = `<i data-lucide="mic" class="w-3.5 h-3.5 inline"></i> Đã ghi âm lượt bạn tự đọc lại (máy im lặng lúc ghi, không lẫn tiếng TTS) — nghe lại hoặc tải xuống để tự kiểm tra (bằng tai hoặc phần mềm khác).`;
     panel.appendChild(note);
 
+    const detail = document.createElement("div");
+    detail.className = "text-xs text-slate-400 dark:text-slate-500 mt-1 mb-1";
+    detail.innerHTML = `<i data-lucide="clock" class="w-3 h-3 inline"></i> Thời lượng ${formatAudioDuration(item.recordedDurationMs)} · ${formatFileSize(item.recordedBlob ? item.recordedBlob.size : 0)}`;
+    panel.appendChild(detail);
+
     const actions = document.createElement("div");
     actions.className = "sentence-record-actions";
 
     const playRecBtn = document.createElement("button");
     playRecBtn.className = "sentence-record-action-btn";
-    playRecBtn.innerHTML = `<i data-lucide="play" class="w-3 h-3"></i> Nghe lại`;
-    playRecBtn.addEventListener("click", () => { if (item.recordedUrl) new Audio(item.recordedUrl).play().catch(() => {}); });
+    wireRecordPlayButton(playRecBtn, () => item.recordedUrl, "w-3 h-3");
 
     const downloadRecBtn = document.createElement("button");
     downloadRecBtn.className = "sentence-record-action-btn";
@@ -3094,16 +3179,17 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
       panel.appendChild(note);
     }
 
+    const detail = document.createElement("div");
+    detail.className = "text-xs text-slate-400 dark:text-slate-500 mt-1 mb-1";
+    detail.innerHTML = `<i data-lucide="clock" class="w-3 h-3 inline"></i> Thời lượng ${formatAudioDuration(item.recordedDurationMs)} · ${formatFileSize(item.recordedBlob ? item.recordedBlob.size : 0)}`;
+    panel.appendChild(detail);
+
     const actions = document.createElement("div");
     actions.className = "sentence-record-actions";
 
     const playRecBtn = document.createElement("button");
     playRecBtn.className = "sentence-record-action-btn";
-    playRecBtn.innerHTML = `<i data-lucide="play" class="w-3 h-3"></i> Nghe lại`;
-    playRecBtn.addEventListener("click", () => {
-      if (!item.recordedUrl) return;
-      new Audio(item.recordedUrl).play().catch(() => {});
-    });
+    wireRecordPlayButton(playRecBtn, () => item.recordedUrl, "w-3 h-3");
 
     const downloadRecBtn = document.createElement("button");
     downloadRecBtn.className = "sentence-record-action-btn";
