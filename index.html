@@ -608,20 +608,20 @@
   .dark .toggle-view-btn.is-off { background: rgba(251,191,36,.18); color: #fcd34d; }
   .dark .toggle-view-btn.is-off:hover { background: rgba(251,191,36,.28); }
 
-  /* Dải tuỳ chọn Shadowing (số lần lặp + ghi âm kèm) — tái dùng đúng kiểu
+  /* Dải tuỳ chọn Shadowing (tốc độ đọc + ghi âm kèm) — tái dùng đúng kiểu
      segmented control "Số câu/khối" cho nhất quán. */
-  .shadowing-repeat-btn {
+  .shadowing-speed-btn {
     min-width: 30px; padding: 3px 8px; border-radius: 6px;
     font-size: .72rem; font-weight: 600; color: #64748b;
     transition: background .15s, color .15s;
   }
-  .shadowing-repeat-btn:hover { background: #f1f5f9; color: #334155; }
-  .shadowing-repeat-btn.active { background: var(--accent-600); color: #fff; }
-  .shadowing-repeat-btn.active:hover { background: var(--accent-700); }
-  .dark .shadowing-repeat-btn { color: #94a3b8; }
-  .dark .shadowing-repeat-btn:hover { background: rgba(148,163,184,.15); color: #e2e8f0; }
-  .dark .shadowing-repeat-btn.active { background: var(--accent-500); color: #fff; }
-  .dark .shadowing-repeat-btn.active:hover { background: var(--accent-400); }
+  .shadowing-speed-btn:hover { background: #f1f5f9; color: #334155; }
+  .shadowing-speed-btn.active { background: var(--accent-600); color: #fff; }
+  .shadowing-speed-btn.active:hover { background: var(--accent-700); }
+  .dark .shadowing-speed-btn { color: #94a3b8; }
+  .dark .shadowing-speed-btn:hover { background: rgba(148,163,184,.15); color: #e2e8f0; }
+  .dark .shadowing-speed-btn.active { background: var(--accent-500); color: #fff; }
+  .dark .shadowing-speed-btn.active:hover { background: var(--accent-400); }
 
   /* Ẩn hẳn dòng IPA/nghĩa trong toàn bộ văn bản khi người dùng bấm tắt —
      giúp tập trung đọc thuần tiếng Anh, bật lại bất cứ lúc nào. */
@@ -1330,7 +1330,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
       </button>
     </div>
     <div class="px-5 py-4 space-y-4">
-      <p class="text-xs text-slate-500 dark:text-slate-400">Mặc định MÁY KHÔNG ĐỌC MẪU — mỗi câu tự "sáng" (active) để bạn tự đọc theo đúng tốc độ của mình, có highlight từ + tự đợi đủ thời gian rồi mới chuyển câu kế. Muốn nghe máy đọc mẫu TRƯỚC mỗi câu thì bật "Kèm giọng đọc máy" dưới đây. Chỉnh xong thì bấm nút "Bắt đầu Shadowing" ở dưới để chạy ngay.</p>
+      <p class="text-xs text-slate-500 dark:text-slate-400">Đọc toàn bộ từ trên xuống dưới — mỗi câu tự "sáng" (active) để bạn tự đọc theo, có highlight từ + tự đợi đủ thời gian rồi mới chuyển câu kế, không cần bấm tay từng câu. Mặc định MÁY KHÔNG ĐỌC MẪU. Chỉnh xong thì bấm nút "Bắt đầu Shadowing" ở dưới để chạy ngay.</p>
 
       <label class="flex items-center justify-between cursor-pointer select-none">
         <span class="text-sm font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5"><i data-lucide="volume-2" class="w-3.5 h-3.5"></i> Kèm giọng đọc máy (đọc mẫu trước)</span>
@@ -1338,20 +1338,24 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
       </label>
 
       <div class="flex items-center justify-between">
-        <span class="text-sm font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5"><i data-lucide="repeat-2" class="w-3.5 h-3.5"></i> Lặp mỗi câu</span>
-        <div id="shadowingRepeatToggle" class="inline-flex rounded-md bg-[var(--bg-subtle)] p-0.5 ring-1 ring-slate-200 dark:ring-slate-700">
-          <button type="button" class="shadowing-repeat-btn" data-count="2">2 lần</button>
-          <button type="button" class="shadowing-repeat-btn" data-count="3">3 lần</button>
-          <button type="button" class="shadowing-repeat-btn" data-count="4">4 lần</button>
+        <span class="text-sm font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5"><i data-lucide="gauge" class="w-3.5 h-3.5"></i> Tốc độ đọc</span>
+        <div id="shadowingSpeedToggle" class="inline-flex rounded-md bg-[var(--bg-subtle)] p-0.5 ring-1 ring-slate-200 dark:ring-slate-700">
+          <button type="button" class="shadowing-speed-btn" data-speed="1.3">Chậm</button>
+          <button type="button" class="shadowing-speed-btn" data-speed="1">Vừa</button>
+          <button type="button" class="shadowing-speed-btn" data-speed="0.75">Nhanh</button>
         </div>
       </div>
+      <!-- Quyết định thời gian "đến lượt bạn" chờ bạn đọc xong mỗi câu (ước
+           lượng theo số từ khi KHÔNG có giọng máy; khi CÓ giọng máy thì làm
+           hệ số đệm thêm trên thời gian đọc mẫu thật) — Chậm = chờ lâu hơn
+           cho người mới, Nhanh = chờ ít hơn cho người đã quen tốc độ đọc. -->
       <label class="flex items-center justify-between cursor-pointer select-none">
         <span class="text-sm font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5"><i data-lucide="mic" class="w-3.5 h-3.5"></i> Ghi âm lượt của bạn (nghe lại / tải xuống)</span>
         <input type="checkbox" id="shadowingRecordCb" class="w-4 h-4 accent-[var(--accent-600)]">
       </label>
       <!-- Giải thích rõ: KHÔNG ghi âm đè lên lúc máy đang đọc (mic sẽ lẫn
-           tiếng loa, ghi âm vô dụng) — nếu bật "Kèm giọng đọc máy", các
-           lượt đầu là máy đọc mẫu, lượt CUỐI (lượt của bạn) máy luôn im
+           tiếng loa, ghi âm vô dụng) — nếu bật "Kèm giọng đọc máy", lượt
+           đầu là máy đọc mẫu, lượt CUỐI (lượt của bạn) máy luôn im
            lặng dù có ghi âm hay không; bật tuỳ chọn này thì lượt đó cũng
            được LƯU lại thành file, tắt thì vẫn có lượt tự đọc như thường,
            chỉ là không lưu file. -->
@@ -1398,7 +1402,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   const clearBtn            = document.getElementById("clearBtn");
   const groupSizeToggleEl   = document.getElementById("groupSizeToggle");
   const fontScaleToggleEl   = document.getElementById("fontScaleToggle");
-  const shadowingRepeatToggleEl = document.getElementById("shadowingRepeatToggle");
+  const shadowingSpeedToggleEl = document.getElementById("shadowingSpeedToggle");
   const rateInput           = document.getElementById("rateInput");
   const sentencePauseInput  = document.getElementById("sentencePauseInput");
   const paragraphPauseInput = document.getElementById("paragraphPauseInput");
@@ -1453,7 +1457,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
   let isFocusMode = false;             // đang ở chế độ toàn màn hình tập trung đọc?
   let shadowingModeActive = false;     // Luyện Shadowing: mỗi câu tự lặp vài lần rồi mới chuyển câu kế, không cần bấm tay
   let shadowingVoiceEnabled = false;   // mặc định KHÔNG giọng máy — chỉ active câu để tự đọc; bật = máy đọc mẫu trước mỗi câu như phiên bản cũ
-  let shadowingRepeatCount = 2;        // số lần lặp mỗi câu khi Shadowing bật (2/3/4) — nếu ghi âm lượt cuối đang bật, (N-1) lượt đầu là máy đọc mẫu, lượt N là người dùng tự đọc (im lặng, có ghi âm)
+  let shadowingSpeedMultiplier = 1;    // hệ số tốc độ đọc Shadowing (0.75 Nhanh / 1 Vừa / 1.3 Chậm) — nhân vào thời gian chờ "đến lượt bạn"
   let shadowRecordActive = false;      // có ghi âm LƯỢT CUỐI (người dùng tự đọc, máy im lặng) không — chỉ để nghe lại/tải xuống, không chấm điểm
   const shadowingSettingsOverlay   = document.getElementById("shadowingSettingsOverlay");
   const shadowingSettingsCloseBtn  = document.getElementById("shadowingSettingsCloseBtn");
@@ -1523,7 +1527,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
         showVi: showVi,
         voiceName: selectedVoiceName,
         accentColor: document.documentElement.getAttribute("data-accent") || "indigo",
-        shadowingRepeatCount: shadowingRepeatCount,
+        shadowingSpeedMultiplier: shadowingSpeedMultiplier,
         shadowingVoiceEnabled: shadowingVoiceEnabled,
         shadowRecordActive: shadowRecordActive
       }));
@@ -1568,11 +1572,14 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     });
   }
 
-  function setShadowingRepeatCount(n) {
-    shadowingRepeatCount = Math.max(2, Math.min(4, parseInt(n, 10) || 2));
-    if (shadowingRepeatToggleEl) {
-      shadowingRepeatToggleEl.querySelectorAll(".shadowing-repeat-btn").forEach(btn => {
-        btn.classList.toggle("active", parseInt(btn.dataset.count, 10) === shadowingRepeatCount);
+  function setShadowingSpeedMultiplier(speed) {
+    const allowed = [0.75, 1, 1.3];
+    let n = parseFloat(speed);
+    if (!allowed.includes(n)) n = 1;
+    shadowingSpeedMultiplier = n;
+    if (shadowingSpeedToggleEl) {
+      shadowingSpeedToggleEl.querySelectorAll(".shadowing-speed-btn").forEach(btn => {
+        btn.classList.toggle("active", parseFloat(btn.dataset.speed) === shadowingSpeedMultiplier);
       });
     }
   }
@@ -1691,7 +1698,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
         setShowEn(true);
         setShowIpa(true);
         setShowVi(true);
-        setShadowingRepeatCount(2);
+        setShadowingSpeedMultiplier(1);
         setShadowingVoiceEnabled(false); // mặc định KHÔNG giọng máy
         if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) applyTheme("dark");
         return;
@@ -1709,7 +1716,7 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
       setShowVi(s.showVi !== undefined ? s.showVi : true);
       if (s.voiceName) { selectedVoiceName = s.voiceName; setVoiceSelectLabel(); }
       if (s.accentColor) { applyColorTheme(s.accentColor); renderThemeSwatches(); }
-      setShadowingRepeatCount(s.shadowingRepeatCount !== undefined ? s.shadowingRepeatCount : 2);
+      setShadowingSpeedMultiplier(s.shadowingSpeedMultiplier !== undefined ? s.shadowingSpeedMultiplier : 1);
       setShadowingVoiceEnabled(s.shadowingVoiceEnabled === true); // mặc định false (không giọng máy) nếu chưa từng lưu
       setShadowRecordActive(s.shadowRecordActive === true);
       syncRangeLabels();
@@ -3968,60 +3975,38 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
             if (playAllCancelled || myGen !== playGeneration || !item.repeatActive) break;
           }
         } else if (shadowingModeActive) {
-          // (b) SHADOWING — LUÔN có ít nhất 1 "lượt của bạn" ở cuối (máy im
-          // lặng, người dùng tự đọc lại, có highlight từ + chờ thời gian
-          // thích ứng theo tốc độ đọc thật — xem runShadowingYourTurn()),
-          // bất kể "Ghi âm lượt cuối" có bật hay không — ghi âm chỉ là 1
-          // lựa chọn THÊM trong lúc lượt đó diễn ra, không quyết định lượt
-          // đó có tồn tại hay không.
+          // (b) SHADOWING — Đọc toàn bộ TỪ TRÊN XUỐNG DƯỚI, mỗi câu CHỈ 1
+          // lượt duy nhất ("lượt của bạn": active/highlight + tự đợi đủ
+          // thời gian bạn đọc, xem runShadowingYourTurn()) rồi chuyển câu
+          // kế ngay — không lặp lại nhiều lần mỗi câu (bỏ cài đặt "Lặp mỗi
+          // câu" theo phản hồi người dùng, không cần thiết). Ghi âm là 1
+          // lựa chọn THÊM trong lúc lượt đó diễn ra, không ảnh hưởng số lượt.
           //
           // shadowingVoiceEnabled quyết định CÓ máy đọc mẫu trước hay
-          // KHÔNG (mặc định KHÔNG, theo đúng ý nghĩa "shadowing" là để
-          // NGƯỜI DÙNG tự đọc, không phải nghe máy đọc lại nhiều lần):
-          //  - BẬT: giữ nguyên hành vi cũ — (N-1) lượt máy đọc mẫu rồi 1
-          //    lượt của bạn ở cuối.
-          //  - TẮT (mặc định): KHÔNG có lượt máy đọc nào — câu chỉ tự
-          //    "sáng" (active) N lần liên tiếp, mỗi lần là 1 "lượt của
-          //    bạn" tự đọc (không có mẫu trước), cho phép luyện lại nhiều
-          //    lần nếu "Lặp mỗi câu" > 2.
+          // KHÔNG (mặc định KHÔNG — "shadowing" là để NGƯỜI DÙNG tự đọc):
+          //  - BẬT: máy đọc mẫu 1 lượt (TTS) rồi mới tới lượt của bạn.
+          //  - TẮT (mặc định): KHÔNG có lượt máy đọc nào, câu chỉ tự
+          //    "sáng" (active) rồi vào thẳng lượt của bạn.
+          // shadowingSpeedMultiplier (Chậm/Vừa/Nhanh) nhân vào thời gian
+          // chờ "đến lượt bạn" — áp dụng cả 2 trường hợp trên.
           if (shadowingVoiceEnabled) {
-            const teachPasses = Math.max(1, shadowingRepeatCount - 1);
-            let lastTtsDurationMs = 1500; // ước lượng ban đầu, cập nhật lại bằng thời gian THẬT của lượt đọc mẫu gần nhất
-            for (let p = 0; p < teachPasses; p++) {
-              if (playAllCancelled || myGen !== playGeneration) break;
-              const t0 = Date.now();
-              await speakItem(item);
-              lastTtsDurationMs = Date.now() - t0;
-              if (playAllCancelled || myGen !== playGeneration) break;
-              // Giữ active liên tục qua khoảng nghỉ (xem giải thích ở nhánh (a)) —
-              // luôn có "lượt của bạn" theo sau nên luôn cần giữ active ở đây.
-              if (item.sentenceBlockEl) item.sentenceBlockEl.classList.add("active-playing");
-              currentReadingBlockEl = item.sentenceBlockEl;
-              ensureReaderFollowLoop();
-              await cancellableSleep(Math.max(300, sentencePauseMs));
-              if (playAllCancelled || myGen !== playGeneration) break;
-            }
+            const t0 = Date.now();
+            await speakItem(item);
+            const ttsDurationMs = Date.now() - t0;
+            if (playAllCancelled || myGen !== playGeneration) break;
             if (!playAllCancelled && myGen === playGeneration) {
-              await runShadowingYourTurn(item, lastTtsDurationMs, isWholeTextShadow);
+              await runShadowingYourTurn(item, ttsDurationMs * shadowingSpeedMultiplier, isWholeTextShadow);
             }
           } else {
             // KHÔNG giọng máy: ước lượng thời gian đọc dựa trên SỐ TỪ của
             // câu (không có lượt TTS thật nào để đo) — làm tròn theo tốc
             // độ nói trung bình ~160 từ/phút (~375ms/từ), có sàn/trần hợp lý.
             const wordCount = (item.wordSpans && item.wordSpans.length) || item.sentence.split(/\s+/).filter(Boolean).length;
-            const estimatedMs = Math.max(900, Math.min(6000, wordCount * 375 + 300));
-            for (let p = 0; p < shadowingRepeatCount; p++) {
-              if (playAllCancelled || myGen !== playGeneration) break;
-              if (item.sentenceBlockEl) item.sentenceBlockEl.classList.add("active-playing");
-              currentReadingBlockEl = item.sentenceBlockEl;
-              ensureReaderFollowLoop();
-              await runShadowingYourTurn(item, estimatedMs, isWholeTextShadow);
-              if (playAllCancelled || myGen !== playGeneration) break;
-              if (p < shadowingRepeatCount - 1) {
-                await cancellableSleep(Math.max(300, sentencePauseMs));
-                if (playAllCancelled || myGen !== playGeneration) break;
-              }
-            }
+            const estimatedMs = Math.max(900, Math.min(9000, (wordCount * 375 + 300) * shadowingSpeedMultiplier));
+            if (item.sentenceBlockEl) item.sentenceBlockEl.classList.add("active-playing");
+            currentReadingBlockEl = item.sentenceBlockEl;
+            ensureReaderFollowLoop();
+            await runShadowingYourTurn(item, estimatedMs, isWholeTextShadow);
           }
         } else {
           // (c) Bình thường — đọc 1 lượt duy nhất.
@@ -4416,9 +4401,9 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
       playAllFrom(0, undefined, true); // bắt đầu NGAY — true = Shadowing CẢ ĐOẠN, ghi âm (nếu bật) ghép thành 1 file DUY NHẤT cho cả bài, không cắt vụn từng câu
     });
   }
-  if (shadowingRepeatToggleEl) {
-    shadowingRepeatToggleEl.querySelectorAll(".shadowing-repeat-btn").forEach(btn => {
-      btn.addEventListener("click", () => { setShadowingRepeatCount(btn.dataset.count); saveState(); });
+  if (shadowingSpeedToggleEl) {
+    shadowingSpeedToggleEl.querySelectorAll(".shadowing-speed-btn").forEach(btn => {
+      btn.addEventListener("click", () => { setShadowingSpeedMultiplier(btn.dataset.speed); saveState(); });
     });
   }
   if (shadowingRecordCb) {
