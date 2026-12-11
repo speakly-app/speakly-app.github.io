@@ -244,24 +244,26 @@
     }
     .sentence-controls-row { gap: 8px; }
     .sentence-row { width: 100%; }
-    /* "Show full" — thêm CHỮ cạnh icon (Nghe/Lặp/Anh/IPA/Nghĩa) để dễ hiểu
-       hơn là chỉ icon trơn, đồng thời lấp bớt khoảng trống rộng còn thừa
-       bên phải hàng nút trước đây. Đổi từ hình TRÒN cố định sang dạng
-       VIÊN THUỐC (pill) tự co giãn theo chữ. */
-    .sentence-btn-label { display: inline; font-size: .66rem; font-weight: 700; white-space: nowrap; }
+    /* Icon-ONLY trên mobile — bỏ chữ cạnh icon (Nghe/Lặp/Anh/IPA/Nghĩa),
+       theo phản hồi người dùng "mấy icon ni k cần show text": chữ kèm icon
+       khiến hàng nút dài/rối hơn cần thiết trên màn hình hẹp, trong khi
+       tooltip data-tip vẫn đủ giải thích khi cần. Quay lại hình TRÒN icon
+       trơn, kích thước cố định — đồng bộ với Ghi âm/Shadowing (vốn đã luôn
+       icon-only, không có nhãn chữ). */
+    .sentence-btn-label { display: none; }
     .sentence-play-btn, .sentence-repeat-btn, .sentence-toggle-btn {
-      width: auto !important; height: auto !important; border-radius: 9999px !important;
-      padding: 5px 10px; gap: 4px;
+      width: 24px !important; height: 24px !important; border-radius: 50% !important;
+      padding: 0; gap: 0;
     }
     /* QUAN TRỌNG: icon SVG là "replaced element" trong flex container —
        nếu không ép flex:none + kích thước CỐ ĐỊNH, nó có thể bị CO VỀ 0
        (biến mất hoàn toàn, chỉ còn chữ) khi đứng cạnh text trong 1 hàng
        flex hẹp (đã gặp đúng lỗi này với toolbar chính, nay lặp lại ở đây). */
     .sentence-play-btn svg, .sentence-repeat-btn svg, .sentence-toggle-btn svg {
-      flex: none; width: 14px; height: 14px;
+      flex: none; width: 13px; height: 13px;
     }
-    .sentence-toggle-btn { padding: 4px 8px; }
   }
+
 
   /* Từ chưa tra được IPA/nghĩa đầy đủ: gạch chân chấm đỏ dưới từ Anh */
   .word-cell.cell-issue .word-en { border-bottom: 2px dotted #ef4444; }
