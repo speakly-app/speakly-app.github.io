@@ -2853,6 +2853,50 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
     if (activeShadowWait) activeShadowWait.cancel();
   }
 
+  // Đếm ngược "CHUẨN BỊ" trước khi câu thực sự bắt đầu (đọc mẫu hoặc tới
+  // lượt bạn) — để người đọc có thời gian chuẩn bị tư thế/hơi và BIẾT
+  // trước là sắp chuyển sang câu này, không bị bất ngờ (đúng phản hồi
+  // người dùng "có thời gian đếm ngược rồi mới bắt đầu để họ còn chuẩn bị
+  // và biết"). Hiện cùng vị trí badge, có nút Dừng luôn sẵn trong lúc chờ.
+  function prepareForSentence(item, progressLabel) {
+    return new Promise((resolve) => {
+      const prepMs = 2200;
+      const badge = item.shadowTurnBadgeEl;
+      currentItems.forEach(it => { if (it !== item && it.shadowTurnBadgeEl) it.shadowTurnBadgeEl.classList.add("hidden"); });
+      const startTime = Date.now();
+      let timer = null;
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        if (timer) clearTimeout(timer);
+        if (badge) badge.classList.add("hidden");
+        activeShadowWait = null;
+        resolve();
+      };
+      activeShadowWait = { cancel: finish };
+      const tick = () => {
+        if (done) return;
+        if (playAllCancelled) { finish(); return; }
+        const elapsed = Date.now() - startTime;
+        const remainingMs = Math.max(0, prepMs - elapsed);
+        const secs = Math.max(1, Math.ceil(remainingMs / 1000));
+        const prefix = progressLabel ? `${progressLabel} · ` : "";
+        statusEl.textContent = `⏳ ${prefix}Chuẩn bị... ${secs}`;
+        if (badge) {
+          badge.classList.remove("hidden");
+          badge.innerHTML = `<i data-lucide="hourglass" class="w-3.5 h-3.5"></i> <span>${prefix}Chuẩn bị... ${secs}</span> <button type="button" class="shadow-turn-badge-stop" aria-label="Dừng đọc">Dừng</button>`;
+          const stopBtn = badge.querySelector(".shadow-turn-badge-stop");
+          if (stopBtn) stopBtn.addEventListener("click", (e) => { e.stopPropagation(); stopAll(); });
+          if (window.lucide) lucide.createIcons({ root: badge });
+        }
+        if (elapsed >= prepMs) { finish(); return; }
+        timer = setTimeout(tick, 150);
+      };
+      tick();
+    });
+  }
+
   // Chờ "lượt của bạn" đúng durationMs, đồng thời:
   //  - hiện badge đếm ngược NGAY DƯỚI câu (không chỉ ở status phía trên,
   //    dễ bị cuộn mất) kèm nút "Dừng" ngay trong badge — luôn có chỗ dừng
@@ -4035,6 +4079,15 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
           // người đọc luôn biết đang ở đâu trong cả bài; bỏ qua (null) khi
           // chỉ luyện 1 câu riêng (nút Shadowing từng câu) vì không cần.
           const progressLabel = (endIdx - startIndex) > 1 ? `Câu ${i + 1}/${endIdx}` : null;
+          // Đếm ngược "Chuẩn bị" TRƯỚC KHI câu này thực sự bắt đầu — đã
+          // active/zoom sẵn câu này (để biết ĐÚNG câu nào đang chuẩn bị)
+          // nhưng chưa đọc mẫu/chưa tới lượt bạn, cho người đọc kịp chuẩn
+          // bị tư thế/hơi trước khi thực sự bắt đầu.
+          if (item.sentenceBlockEl) item.sentenceBlockEl.classList.add("active-playing");
+          currentReadingBlockEl = item.sentenceBlockEl;
+          ensureReaderFollowLoop();
+          await prepareForSentence(item, progressLabel);
+          if (playAllCancelled || myGen !== playGeneration) break;
           if (progressLabel) statusEl.textContent = `${progressLabel} — ${shadowingVoiceEnabled ? "máy đọc mẫu..." : "sắp tới lượt bạn..."}`;
           if (shadowingVoiceEnabled) {
             const t0 = Date.now();
@@ -4056,9 +4109,6 @@ Many people enjoy reading in their free time. It helps them relax and learn new 
             // nhiên 160 từ/phút), có sàn/trần hợp lý, không bao giờ quá ngắn.
             const wordCount = (item.wordSpans && item.wordSpans.length) || item.sentence.split(/\s+/).filter(Boolean).length;
             const estimatedMs = Math.max(2500, Math.min(20000, (wordCount * 550 + 700) * shadowingSpeedMultiplier));
-            if (item.sentenceBlockEl) item.sentenceBlockEl.classList.add("active-playing");
-            currentReadingBlockEl = item.sentenceBlockEl;
-            ensureReaderFollowLoop();
             await runShadowingYourTurn(item, estimatedMs, isWholeTextShadow, progressLabel);
           }
         } else {
